@@ -26,6 +26,8 @@ const ui = {
   augmentCards: document.getElementById('augment-cards'),
   btnReroll: document.getElementById('btn-reroll'),
   btnRhythmHit: document.getElementById('btn-rhythm-hit'),
+  btnAddGold: document.getElementById('btn-add-gold'),
+  btnGotoBoss: document.getElementById('btn-goto-boss'),
   btnSkipWave: document.getElementById('btn-skip-wave'),
   btnFillFever: document.getElementById('btn-fill-fever'),
   btnMute: document.getElementById('btn-mute'),

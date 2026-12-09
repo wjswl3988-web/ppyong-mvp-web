@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Stage 3 · 버프 시너지 &amp; 보스전 &amp; 결과 정산 프로토타입</title>
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=stage3b" />
 </head>
 <body>
   <div class="app-shell">
@@ -67,6 +67,8 @@
 
       <!-- 디버그 테스트 버튼 (화면 구석) -->
       <div class="debug-panel">
+        <button type="button" class="debug-btn gold-debug" id="btn-add-gold">+500 G</button>
+        <button type="button" class="debug-btn boss-debug" id="btn-goto-boss">WAVE 5 보스 바로가기</button>
         <button type="button" class="debug-btn wave-debug" id="btn-skip-wave">웨이브 완료</button>
         <button type="button" class="debug-btn fever-debug" id="btn-fill-fever">피버 100% 충전</button>
         <button type="button" class="debug-btn" id="btn-mute">소리 ON</button>
@@ -112,6 +114,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js"></script>
+  <script type="module" src="./src/main.js?v=stage3b"></script>
 </body>
 </html>

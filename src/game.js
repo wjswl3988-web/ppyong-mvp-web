@@ -281,6 +281,35 @@ export class Game {
       });
     }
 
+    if (this.ui.btnAddGold) {
+      this.ui.btnAddGold.addEventListener('click', () => {
+        if (this.state === 'gameover') return;
+        this.gold += 500;
+        if (this.state === 'augment_pick') {
+          this._renderAugmentCards();
+        }
+        this._syncHud();
+        this._renderFrame();
+      });
+    }
+
+    if (this.ui.btnGotoBoss) {
+      this.ui.btnGotoBoss.addEventListener('click', () => {
+        if (this.state === 'gameover') return;
+        this.wave = 5;
+        this.waveTimer = this.WAVE_DURATION;
+        this.waveHammerHits = 0;
+        this.pendingAugmentId = null;
+        this.enemyManager.setWave(5);
+        this.enemyManager.spawnBoss(this.track);
+        this._showBossBanner('WARNING! WAVE 5 BOSS 등장!', 'spawn', 2.6);
+        this.state = 'running';
+        this._lastTimestamp = performance.now();
+        this._syncHud();
+        this._renderFrame();
+      });
+    }
+
     if (this.ui.btnSkipWave) {
       this.ui.btnSkipWave.addEventListener('click', () => {
         if (this.state !== 'running') return;
@@ -590,6 +619,12 @@ export class Game {
     }
     if (this.ui.btnSkipWave) {
       this.ui.btnSkipWave.disabled = !isRunning;
+    }
+    if (this.ui.btnAddGold) {
+      this.ui.btnAddGold.disabled = isGameOver;
+    }
+    if (this.ui.btnGotoBoss) {
+      this.ui.btnGotoBoss.disabled = isGameOver;
     }
 
     this.ui.btnRhythmHit.disabled = !isRunning || (!isReady && !isFever);

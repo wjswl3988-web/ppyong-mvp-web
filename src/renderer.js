@@ -46,8 +46,7 @@ export class Renderer {
     this._drawTrack(ctx, track, rhythm);
     this._drawDirectionChevrons(ctx, track);
     this._drawRangeIndicators(ctx, track, hoveredSlotId, selectedSlotId);
-    this._drawBuffLinks(ctx, buffLinks, elapsedTime);
-    this._drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId, isEquipMode, elapsedTime);
+    this._drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId, isEquipMode, elapsedTime, buffLinks);
     this._drawFeverAndRhythmBar(ctx, track, rhythm);
     this._drawSpawnPoint(ctx, track, elapsedTime);
     this._drawShockwaves(ctx, effects.shockwaves);
@@ -171,17 +170,18 @@ export class Renderer {
   }
 
   /**
-   * 버프 서포터 -> 상하좌우 인접 딜러 은은한 초록색 연결선 (시각적 절제)
+   * 버프 서포터 -> 상하좌우 인접 딜러 은은한 초록색 연결선 (시각적 절제 + 명확한 시인성)
    */
   _drawBuffLinks(ctx, buffLinks, elapsedTime) {
     if (!buffLinks || buffLinks.length === 0) return;
-    // 120 BPM (초당 2박) 박동에 맞춘 은은한 밝기 변화
     const bpmPulse = 0.5 + 0.5 * Math.sin(elapsedTime * Math.PI * 4);
     ctx.save();
-    ctx.strokeStyle = `rgba(74, 222, 128, ${0.28 + bpmPulse * 0.24})`;
-    ctx.lineWidth = 3;
+    ctx.shadowColor = '#4ade80';
+    ctx.shadowBlur = 8;
+    ctx.strokeStyle = `rgba(74, 222, 128, ${0.48 + bpmPulse * 0.34})`;
+    ctx.lineWidth = 3.5;
     ctx.lineCap = 'round';
-    ctx.setLineDash([5, 5]);
+    ctx.setLineDash([6, 4]);
     for (let i = 0; i < buffLinks.length; i++) {
       const { fromSlot, toSlot } = buffLinks[i];
       ctx.beginPath();
@@ -206,12 +206,13 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId, isEquipMode, elapsedTime) {
+  _drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId, isEquipMode, elapsedTime, buffLinks) {
     ctx.save();
     const pulse = rhythm.beatPulse;
     const isPerfect = rhythm.isPerfectBoost;
     const equipPulse = 0.5 + 0.5 * Math.sin(elapsedTime * 8);
 
+    // 1패스: 슬롯 배경 및 테두리 먼저 그리기
     for (const slot of track.slots) {
       const r = Math.min(9, slot.size * 0.15);
       const { x, y, size, unit } = slot;
@@ -239,8 +240,10 @@ export class Renderer {
         if (isEquipTarget) {
           ctx.strokeStyle = isHovered ? '#fde047' : `rgba(253, 224, 71, ${0.55 + equipPulse * 0.45})`;
           ctx.lineWidth = isHovered ? 3 : 2.5;
+        } else if (unit.isBuffer) {
+          ctx.strokeStyle = isSelected ? '#4ade80' : 'rgba(74, 222, 128, 0.65)';
+          ctx.lineWidth = isSelected ? 2.5 : 1.75;
         } else if (unit.isAce) {
-          // 3증강 완성 에이스 슬롯 금색 테두리
           ctx.strokeStyle = '#facc15';
           ctx.lineWidth = 2.5;
         } else if (unit.isOverdrive) {
@@ -267,6 +270,15 @@ export class Renderer {
         ctx.textBaseline = 'top';
         ctx.fillText(`S${slot.id + 1}`, x + 5, y + 4);
       }
+    }
+
+    // 2패스: 슬롯 배경 위, 유닛 본체 아래에 초록 버프 연결선 그리기 (시인성 극대화)
+    this._drawBuffLinks(ctx, buffLinks, elapsedTime);
+
+    // 3패스: 빈 슬롯 십자 / 버프 서포터(초록 원형) / 공격 유닛(파란 사각형) 그리기
+    for (const slot of track.slots) {
+      const { x, y, size, unit } = slot;
+      const isHovered = slot.id === hoveredSlotId;
 
       if (!unit) {
         const cross = Math.min(8, size * 0.15);
