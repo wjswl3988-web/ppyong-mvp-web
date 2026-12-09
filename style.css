@@ -79,6 +79,74 @@ html, body {
   color: #f87171;
 }
 
+/* 상단 피버 게이지 카드 */
+.fever-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 210px;
+  padding: 7px 14px;
+}
+
+.fever-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.fever-pct {
+  font-size: 13px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #7dd3fc;
+}
+
+.fever-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #14192a;
+  overflow: hidden;
+  border: 1px solid #354166;
+}
+
+.fever-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6 0%, #38bdf8 100%);
+  transition: width 0.08s linear;
+}
+
+.fever-card.ready {
+  border-color: #fde047;
+  box-shadow: 0 0 14px rgba(253, 224, 71, 0.4);
+  animation: feverPulse 0.8s ease-in-out infinite alternate;
+}
+
+.fever-card.ready .fever-pct {
+  color: #fde047;
+}
+
+.fever-card.ready .fever-fill {
+  background: linear-gradient(90deg, #38bdf8 0%, #fde047 100%);
+}
+
+.fever-card.active {
+  border-color: #38bdf8;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
+}
+
+.fever-card.active .fever-fill {
+  background: linear-gradient(90deg, #22d3ee 0%, #fde047 100%);
+}
+
+@keyframes feverPulse {
+  from { box-shadow: 0 0 8px rgba(253, 224, 71, 0.35); }
+  to { box-shadow: 0 0 18px rgba(253, 224, 71, 0.8); }
+}
+
 /* 캔버스 스테이지 */
 .stage-wrap {
   position: relative;
@@ -147,10 +215,34 @@ html, body {
   transform: scale(0.94);
 }
 
+.rhythm-hit-btn.ready {
+  border-color: #fde047;
+  background: linear-gradient(180deg, #eab308 0%, #ca8a04 100%);
+  color: #0f172a;
+  box-shadow: 0 0 24px rgba(250, 204, 21, 0.75);
+  animation: feverPulse 0.7s ease-in-out infinite alternate;
+}
+
+.rhythm-hit-btn.ready .key-hint {
+  background: rgba(15, 23, 42, 0.25);
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.35);
+}
+
 .rhythm-hit-btn.overdrive {
   border-color: #fde047;
   background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
   box-shadow: 0 0 24px rgba(56, 189, 248, 0.75);
+}
+
+.debug-btn.fever-debug {
+  border-color: #eab308;
+  background: rgba(234, 179, 8, 0.2);
+  color: #fef08a;
+}
+
+.debug-btn.fever-debug:hover:not(:disabled) {
+  background: rgba(234, 179, 8, 0.35);
 }
 
 .rhythm-hit-btn:disabled {
@@ -292,15 +384,21 @@ html, body {
 /* 모바일 반응형 */
 @media (max-width: 600px) {
   .top-hud {
-    gap: 8px;
-    padding: 10px 10px;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 10px;
   }
 
   .hud-card {
-    flex: 1;
+    flex: 1 1 45%;
     min-width: 0;
-    padding: 8px 10px;
+    padding: 6px 10px;
     gap: 6px;
+  }
+
+  .fever-card {
+    flex: 1 1 100%;
+    min-width: 0;
   }
 
   .hud-label {

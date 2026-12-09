@@ -1,9 +1,5 @@
 /**
- * Projectile & ProjectileManager — 아군 유닛 투사체 및 오버드라이브 넉백 명중 처리 모듈
- *
- * Quest 1-4 업데이트:
- * - isOverdriveShot = true 탄환 명중 시 enemy.applyKnockback(knockbackAmount) 호출
- * - 타격감 연출(effects.spawnKnockbackImpact) 즉시 트리거
+ * Projectile & ProjectileManager — 자동 사격 피버 게이지 충전 + 피버 넉백 명중 처리 모듈
  */
 export class Projectile {
   constructor({
@@ -34,7 +30,7 @@ export class Projectile {
     this.lastTargetY = y;
   }
 
-  update(dt, track, effects) {
+  update(dt, track, effects, rhythm) {
     if (!this.alive) return;
 
     if (this.target && !this.target.isDead) {
@@ -52,7 +48,9 @@ export class Projectile {
     if (dist <= step + hitRadius * 0.5) {
       if (this.target && !this.target.isDead) {
         const killed = this.target.takeDamage(this.damage);
+
         if (this.isOverdriveShot) {
+          // 피버 강화 탄환: 트랙 넉백 + 타격감 연출(파편/흔들림/충격파)
           if (!killed && this.knockbackAmount > 0) {
             this.target.applyKnockback(this.knockbackAmount);
           }
@@ -62,6 +60,9 @@ export class Projectile {
               combo: this.comboAtFire,
             });
           }
+        } else if (rhythm) {
+          // 일반 자동 사격: 타격(+2.5%) 및 처치(+6%)로 피버 게이지 충전
+          rhythm.addFeverGauge(killed ? 8.5 : 2.5);
         }
       }
       this.alive = false;
@@ -88,9 +89,9 @@ export class ProjectileManager {
     return proj;
   }
 
-  update(dt, track, effects) {
+  update(dt, track, effects, rhythm) {
     for (let i = 0; i < this.projectiles.length; i++) {
-      this.projectiles[i].update(dt, track, effects);
+      this.projectiles[i].update(dt, track, effects, rhythm);
     }
     if (this.projectiles.length > 0) {
       this.projectiles = this.projectiles.filter((p) => p.alive);

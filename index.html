@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Quest 1-4 · 트랙 넉백 &amp; 타격감 프로토타입</title>
+  <title>Quest 1-4 · 피버 타임 &amp; 트랙 넉백 프로토타입</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -18,6 +18,15 @@
         <span class="hud-label">생존 시간</span>
         <span class="hud-value" id="survival-time-value">00:00.0</span>
       </div>
+      <div class="hud-card fever-card" id="fever-card">
+        <div class="fever-top">
+          <span class="hud-label">FEVER GAUGE</span>
+          <span class="fever-pct" id="fever-value">0%</span>
+        </div>
+        <div class="fever-track">
+          <div class="fever-fill" id="fever-fill"></div>
+        </div>
+      </div>
     </header>
 
     <!-- 메인 캔버스 스테이지 -->
@@ -27,15 +36,16 @@
       <!-- 일시정지 배지 -->
       <div class="paused-badge hidden" id="paused-badge">PAUSED</div>
 
-      <!-- 하단 중앙 리듬 입력 버튼 -->
+      <!-- 하단 중앙 원버튼 피버/리듬 입력 버튼 -->
       <div class="rhythm-action-wrap">
         <button type="button" class="rhythm-hit-btn" id="btn-rhythm-hit">
-          RHYTHM HIT <span class="key-hint">SPACE</span>
+          FEVER 0% <span class="key-hint">대기</span>
         </button>
       </div>
 
       <!-- 디버그 테스트 버튼 (화면 구석) -->
       <div class="debug-panel">
+        <button type="button" class="debug-btn fever-debug" id="btn-fill-fever">피버 100% 즉시 충전</button>
         <button type="button" class="debug-btn" id="btn-mute">소리 ON</button>
         <button type="button" class="debug-btn accent" id="btn-spawn-10">+10마리 즉시 소환</button>
         <button type="button" class="debug-btn" id="btn-toggle-pause">일시정지</button>

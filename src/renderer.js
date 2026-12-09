@@ -1,10 +1,5 @@
 /**
- * Renderer — 순수 도형(원, 사각형, 선) 기반 2D 캔버스 렌더러
- *
- * Quest 1-4 업데이트:
- * - Screen Shake 카메라 오프셋 적용
- * - RHYTHM COMBO 배지(비트 바 우측) 표시
- * - 넉백 중인 적 잔상(Afterimage) + 충격파 링(Shockwaves) + 타격 파편(Particles) 렌더링
+ * Renderer — 순수 도형 기반 2D 캔버스 렌더러 (게이지 충전식 피버 타임 & 트랙 넉백 연출)
  */
 export class Renderer {
   constructor(canvas) {
@@ -38,7 +33,7 @@ export class Renderer {
     this._drawDirectionChevrons(ctx, track);
     this._drawRangeIndicators(ctx, track, hoveredSlotId, selectedSlotId);
     this._drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId);
-    this._drawRhythmBar(ctx, track, rhythm);
+    this._drawFeverAndRhythmBar(ctx, track, rhythm);
     this._drawSpawnPoint(ctx, track, elapsedTime);
     this._drawShockwaves(ctx, effects.shockwaves);
     this._drawEnemies(ctx, track, enemies, enemyLimit);
@@ -70,19 +65,22 @@ export class Renderer {
   _drawTrack(ctx, track, rhythm) {
     ctx.save();
     const pulse = rhythm.beatPulse;
-    const overdrive = rhythm.isOverdrive;
-    const isPerfect = rhythm.isPerfectOverdrive;
+    const isFever = rhythm.isFever;
+    const isPerfect = rhythm.isPerfectBoost;
 
     track.tracePath(ctx);
-    if (isPerfect) {
-      ctx.strokeStyle = `rgba(250, 204, 21, ${0.48 + pulse * 0.45})`;
+    if (isFever) {
+      ctx.strokeStyle = isPerfect
+        ? `rgba(250, 204, 21, ${0.5 + pulse * 0.45})`
+        : `rgba(56, 189, 248, ${0.48 + pulse * 0.45})`;
       ctx.lineWidth = track.laneWidth + 10 + pulse * 4;
-    } else if (overdrive) {
-      ctx.strokeStyle = `rgba(56, 189, 248, ${0.45 + pulse * 0.45})`;
-      ctx.lineWidth = track.laneWidth + 9 + pulse * 4;
+    } else if (rhythm.isFeverReady) {
+      const readyGlow = 0.45 + Math.sin(rhythm.readyPulseTime * 7) * 0.25;
+      ctx.strokeStyle = `rgba(250, 204, 21, ${readyGlow})`;
+      ctx.lineWidth = track.laneWidth + 9;
     } else {
-      ctx.strokeStyle = `rgba(99, 122, 184, ${0.42 + pulse * 0.35})`;
-      ctx.lineWidth = track.laneWidth + 7 + pulse * 3;
+      ctx.strokeStyle = '#333d61';
+      ctx.lineWidth = track.laneWidth + 8;
     }
     ctx.lineJoin = 'round';
     ctx.stroke();
@@ -94,8 +92,8 @@ export class Renderer {
 
     track.tracePath(ctx);
     ctx.setLineDash([10, 12]);
-    ctx.strokeStyle = overdrive
-      ? `rgba(125, 211, 252, ${0.28 + pulse * 0.25})`
+    ctx.strokeStyle = isFever
+      ? `rgba(125, 211, 252, ${0.32 + pulse * 0.28})`
       : 'rgba(148, 163, 212, 0.24)';
     ctx.lineWidth = 2;
     ctx.stroke();
@@ -171,7 +169,7 @@ export class Renderer {
   _drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId) {
     ctx.save();
     const pulse = rhythm.beatPulse;
-    const isPerfect = rhythm.isPerfectOverdrive;
+    const isPerfect = rhythm.isPerfectBoost;
 
     for (const slot of track.slots) {
       const r = Math.min(9, slot.size * 0.15);
@@ -271,12 +269,12 @@ export class Renderer {
   }
 
   /**
-   * 그리드 아래쪽 중앙 120 BPM 비트 바 + 오버드라이브 게이지 + RHYTHM COMBO 표시 + 판정 팝업
+   * 그리드 하단 중앙: 평소에는 흐린 대기/게이지 상태, 100% 시 알림, 피버 8초 동안 120 BPM 비트 바 활성화
    */
-  _drawRhythmBar(ctx, track, rhythm) {
+  _drawFeverAndRhythmBar(ctx, track, rhythm) {
     const grid = track.gridBounds;
-    const barW = Math.min(grid.width * 0.72, 300);
-    const barH = 16;
+    const barW = Math.min(grid.width * 0.72, 310);
+    const barH = 18;
     const cx = track.cx;
     const trackInnerBottom = track.cy + track.height * 0.5 - track.laneWidth * 0.5;
     const gridBottom = grid.y + grid.height;
@@ -287,25 +285,79 @@ export class Renderer {
 
     ctx.save();
 
-    // 배경 바
+    if (!rhythm.isFever) {
+      // 일반 상태: 리듬 판정기 비활성(흐리게 대기) + 피버 게이지 표시
+      const isReady = rhythm.isFeverReady;
+      const flash = 0.5 + 0.5 * Math.sin(rhythm.readyPulseTime * 8);
+
+      ctx.globalAlpha = isReady ? 1 : 0.62;
+      ctx.beginPath();
+      ctx.roundRect(left, top, barW, barH, 9);
+      ctx.fillStyle = 'rgba(15, 20, 34, 0.86)';
+      ctx.fill();
+
+      // 충전 게이지 채움
+      const fillW = Math.max(0, (barW - 4) * rhythm.gaugeRatio);
+      if (fillW > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(left + 2, top + 2, fillW, barH - 4, 7);
+        if (isReady) {
+          const grad = ctx.createLinearGradient(left, 0, left + barW, 0);
+          grad.addColorStop(0, '#38bdf8');
+          grad.addColorStop(0.5, '#fde047');
+          grad.addColorStop(1, '#38bdf8');
+          ctx.fillStyle = grad;
+        } else {
+          ctx.fillStyle = '#3b82f6';
+        }
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 외곽 테두리
+      ctx.beginPath();
+      ctx.roundRect(left, top, barW, barH, 9);
+      ctx.strokeStyle = isReady
+        ? `rgba(253, 224, 71, ${0.6 + flash * 0.4})`
+        : '#3b4873';
+      ctx.lineWidth = isReady ? 2 : 1.5;
+      ctx.stroke();
+
+      // 중앙 텍스트
+      ctx.font = '900 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = isReady ? '#0f172a' : '#cbd5f5';
+      ctx.fillText(
+        isReady
+          ? 'PRESS SPACE FOR FEVER!'
+          : `FEVER CHARGING  ${Math.floor(rhythm.feverGauge)}%`,
+        cx,
+        cy + 0.5,
+      );
+
+      ctx.restore();
+      return;
+    }
+
+    // ===== FEVER TIME (8초 활성화): 120 BPM 비트 바 + 콤보 =====
     ctx.beginPath();
-    ctx.roundRect(left, top, barW, barH, 8);
-    ctx.fillStyle = 'rgba(15, 20, 34, 0.9)';
+    ctx.roundRect(left, top, barW, barH, 9);
+    ctx.fillStyle = 'rgba(15, 20, 34, 0.92)';
     ctx.fill();
-    ctx.strokeStyle = rhythm.isPerfectOverdrive
-      ? `rgba(250, 204, 21, ${0.65 + rhythm.beatPulse * 0.35})`
-      : (rhythm.isOverdrive
-          ? `rgba(56, 189, 248, ${0.6 + rhythm.beatPulse * 0.4})`
-          : '#3b4873');
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = rhythm.isPerfectBoost
+      ? `rgba(250, 204, 21, ${0.7 + rhythm.beatPulse * 0.3})`
+      : `rgba(56, 189, 248, ${0.65 + rhythm.beatPulse * 0.35})`;
+    ctx.lineWidth = 2;
     ctx.stroke();
 
-    // 정밀해진 PERFECT 존 하이라이트
+    // PERFECT 존 하이라이트
     const perfectRatio = (rhythm.perfectWindow / rhythm.beatInterval) * 2;
-    const zoneW = Math.max(12, barW * 0.5 * perfectRatio);
-    ctx.fillStyle = rhythm.isOverdrive
-      ? 'rgba(56, 189, 248, 0.3)'
-      : 'rgba(250, 204, 21, 0.22)';
+    const zoneW = Math.max(14, barW * 0.5 * perfectRatio);
+    ctx.fillStyle = rhythm.isPerfectBoost
+      ? 'rgba(250, 204, 21, 0.32)'
+      : 'rgba(56, 189, 248, 0.28)';
     ctx.fillRect(cx - zoneW * 0.5, top + 1.5, zoneW, barH - 3);
 
     // 중앙 타겟 선
@@ -316,48 +368,39 @@ export class Renderer {
     ctx.lineTo(cx, top + barH + 3);
     ctx.stroke();
 
-    // 양옆에서 중앙으로 수렴하는 비트 바
-    const travel = rhythm.beatPhase;
+    // 양옆에서 중앙으로 수렴하는 120 BPM 비트 바
     const halfW = barW * 0.5 - 7;
-    const offset = (1 - travel) * halfW;
-
+    const offset = (1 - rhythm.beatPhase) * halfW;
     const drawNote = (x) => {
       ctx.beginPath();
-      ctx.roundRect(x - 3.5, top + 2, 7, barH - 4, 3);
-      ctx.fillStyle = rhythm.isPerfectOverdrive ? '#fde047' : (rhythm.isOverdrive ? '#38bdf8' : '#f8fafc');
+      ctx.roundRect(x - 3.5, top + 2.5, 7, barH - 5, 3);
+      ctx.fillStyle = rhythm.isPerfectBoost ? '#fde047' : '#38bdf8';
       ctx.fill();
     };
     drawNote(cx - offset);
     drawNote(cx + offset);
 
-    // 오버드라이브 남은 시간 얇은 게이지
+    // 피버 남은 시간(8초) 게이지
     const odH = 3.5;
     const odTop = top + barH + 4;
     ctx.fillStyle = 'rgba(30, 41, 66, 0.85)';
     ctx.fillRect(left + 10, odTop, barW - 20, odH);
 
-    if (rhythm.isOverdrive) {
-      const fillW = (barW - 20) * rhythm.overdriveRatio;
-      const grad = ctx.createLinearGradient(left + 10, 0, left + barW - 10, 0);
-      grad.addColorStop(0, '#38bdf8');
-      grad.addColorStop(1, '#fde047');
-      ctx.fillStyle = grad;
-      ctx.fillRect(left + 10, odTop, fillW, odH);
-    }
+    const fillW = (barW - 20) * rhythm.feverRatio;
+    const grad = ctx.createLinearGradient(left + 10, 0, left + barW - 10, 0);
+    grad.addColorStop(0, '#38bdf8');
+    grad.addColorStop(1, '#fde047');
+    ctx.fillStyle = grad;
+    ctx.fillRect(left + 10, odTop, fillW, odH);
 
-    // 비트 바 좌측 상태 라벨
-    ctx.font = '800 10px sans-serif';
+    // 좌측: 남은 피버 시간
+    ctx.font = '900 11px sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = rhythm.isPerfectOverdrive
-      ? '#fde047'
-      : (rhythm.isOverdrive ? '#67e8f9' : 'rgba(155, 168, 214, 0.72)');
-    const leftLabel = rhythm.isOverdrive
-      ? `${rhythm.isPerfectOverdrive ? 'PERFECT' : 'GOOD'} ${rhythm.overdriveTimer.toFixed(1)}s`
-      : '120 BPM';
-    ctx.fillText(leftLabel, left - 8, cy);
+    ctx.fillStyle = '#fde047';
+    ctx.fillText(`FEVER ${rhythm.feverTimer.toFixed(1)}s`, left - 8, cy);
 
-    // 비트 바 우측 RHYTHM COMBO 표시
+    // 우측: RHYTHM COMBO
     ctx.save();
     const comboX = left + barW + 10;
     const comboScale = 1 + rhythm.comboPop * 0.28;
@@ -368,7 +411,7 @@ export class Renderer {
     ctx.font = '900 12px sans-serif';
     ctx.fillStyle = rhythm.combo >= 5
       ? '#fde047'
-      : (rhythm.combo > 0 ? '#38bdf8' : 'rgba(148, 163, 212, 0.5)');
+      : (rhythm.combo > 0 ? '#38bdf8' : 'rgba(148, 163, 212, 0.55)');
     ctx.fillText(`COMBO ${rhythm.combo}`, 0, 0);
     ctx.restore();
 
@@ -381,7 +424,7 @@ export class Renderer {
       const scale = progress < 0.15 ? 0.85 + (progress / 0.15) * 0.25 : 1.0;
 
       ctx.save();
-      ctx.translate(cx, top - 12 - lift);
+      ctx.translate(cx, top - 14 - lift);
       ctx.scale(scale, scale);
       ctx.globalAlpha = alpha;
       ctx.font = '900 18px sans-serif';
@@ -393,7 +436,7 @@ export class Renderer {
       else if (type === 'good') color = '#fde047';
 
       ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(15, 20, 34, 0.9)';
+      ctx.strokeStyle = 'rgba(15, 20, 34, 0.92)';
       ctx.strokeText(label, 0, 0);
       ctx.fillStyle = color;
       ctx.fillText(label, 0, 0);
@@ -457,7 +500,6 @@ export class Renderer {
       const pt = track.getPointAtDistance(enemy.distance);
       const isFlashing = enemy.hitFlashTimer > 0;
 
-      // 넉백 잔상 (밀려나는 동안 앞쪽에 반투명 시안 잔상)
       if (enemy.knockbackTrailTimer > 0) {
         const trailAlpha = (enemy.knockbackTrailTimer / 0.22) * 0.45;
         const ghostPt = track.getPointAtDistance(enemy.distance + 12);
@@ -470,7 +512,6 @@ export class Renderer {
         ctx.restore();
       }
 
-      // 적 본체
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, enemy.radius, 0, Math.PI * 2);
       ctx.fillStyle = isFlashing ? '#ffffff' : (isDanger ? '#ff3b3b' : '#ef4444');
@@ -489,7 +530,6 @@ export class Renderer {
         ctx.fill();
       }
 
-      // 머리 위 체력 바
       const barW = 24;
       const barH = 4;
       const barX = pt.x - barW * 0.5;

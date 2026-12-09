@@ -7,7 +7,7 @@ import { EffectsManager } from './effects.js';
 import { Renderer } from './renderer.js';
 
 /**
- * Game — Quest 1-4 메인 게임 루프 (트랙 넉백, 콤보, 히트스톱/화면 흔들림/파편 이펙트 통합)
+ * Game — Quest 1-4 (게이지 충전식 8초 피버 타임 + 트랙 넉백 & 타격감 연출) 컨트롤러
  */
 export class Game {
   constructor({ canvas, ui }) {
@@ -28,8 +28,9 @@ export class Game {
     this.projectileManager = new ProjectileManager();
     this.rhythm = new RhythmEngine({
       bpm: 120,
-      overdriveDuration: 3.5,
-      perfectWindow: 0.055,
+      feverDuration: 8.0,
+      graceDuration: 0.3,
+      perfectWindow: 0.06,
       goodWindow: 0.165,
     });
     this.effects = new EffectsManager();
@@ -54,10 +55,11 @@ export class Game {
     };
   }
 
-  _handleRhythmHit() {
+  _handleFeverOrRhythmAction() {
     if (this.state !== 'running') return;
-    this.rhythm.triggerHit();
-    this.unitManager.setOverdriveAll(this.rhythm.isOverdrive);
+    const res = this.rhythm.triggerAction();
+    if (!res) return;
+    this.unitManager.setOverdriveAll(this.rhythm.isFever);
     this._syncHud();
     this._renderFrame();
   }
@@ -67,13 +69,22 @@ export class Game {
       if (e.code === 'Space') {
         e.preventDefault();
         if (e.repeat) return;
-        this._handleRhythmHit();
+        this._handleFeverOrRhythmAction();
       }
     });
 
     this.ui.btnRhythmHit.addEventListener('click', () => {
-      this._handleRhythmHit();
+      this._handleFeverOrRhythmAction();
     });
+
+    if (this.ui.btnFillFever) {
+      this.ui.btnFillFever.addEventListener('click', () => {
+        if (this.state === 'gameover') return;
+        this.rhythm.fillFeverGauge();
+        this._syncHud();
+        this._renderFrame();
+      });
+    }
 
     if (this.ui.btnMute) {
       this.ui.btnMute.addEventListener('click', () => {
@@ -107,7 +118,7 @@ export class Game {
       }
 
       if (!slot.unit) {
-        this.unitManager.placeUnit(slot, this.rhythm.isOverdrive);
+        this.unitManager.placeUnit(slot, this.rhythm.isFever);
         this.selectedSlotId = slot.id;
       } else {
         this.selectedSlotId = this.selectedSlotId === slot.id ? null : slot.id;
@@ -154,14 +165,13 @@ export class Game {
       this._lastTimestamp = now;
 
       if (this.state === 'running') {
-        // 리듬 시계는 히트스톱에 밀리지 않도록 항상 정박 유지
         this.rhythm.update(dt);
         this.effects.update(dt);
 
         const isHitStopped = this.effects.consumeHitStop(dt);
         if (!isHitStopped) {
           this.survivalTime += dt;
-          this.unitManager.setOverdriveAll(this.rhythm.isOverdrive);
+          this.unitManager.setOverdriveAll(this.rhythm.isFever);
 
           this.enemyManager.update(dt, this.track, this.survivalTime);
           this.unitManager.update(
@@ -171,7 +181,7 @@ export class Game {
             this.projectileManager,
             this.rhythm,
           );
-          this.projectileManager.update(dt, this.track, this.effects);
+          this.projectileManager.update(dt, this.track, this.effects, this.rhythm);
           this.enemyManager.removeDeadEnemies();
 
           this._checkGameOver();
@@ -228,6 +238,26 @@ export class Game {
       this.ui.enemyCountCard.classList.add('warn');
     }
 
+    // 상단 피버 게이지 바 동기화
+    const isFever = this.rhythm.isFever;
+    const isReady = this.rhythm.isFeverReady;
+    const pct = isFever
+      ? Math.round(this.rhythm.feverRatio * 100)
+      : Math.floor(this.rhythm.feverGauge);
+
+    if (this.ui.feverFill) {
+      this.ui.feverFill.style.width = `${pct}%`;
+    }
+    if (this.ui.feverValue) {
+      this.ui.feverValue.textContent = isFever
+        ? `FEVER ${this.rhythm.feverTimer.toFixed(1)}s`
+        : `${pct}%`;
+    }
+    if (this.ui.feverCard) {
+      this.ui.feverCard.classList.toggle('ready', isReady);
+      this.ui.feverCard.classList.toggle('active', isFever);
+    }
+
     const isPaused = this.state === 'paused';
     const isGameOver = this.state === 'gameover';
 
@@ -236,8 +266,22 @@ export class Game {
     this.ui.btnTogglePause.classList.toggle('active', isPaused);
     this.ui.btnTogglePause.disabled = isGameOver;
     this.ui.btnSpawn10.disabled = isGameOver;
-    this.ui.btnRhythmHit.disabled = isGameOver || isPaused;
-    this.ui.btnRhythmHit.classList.toggle('overdrive', this.rhythm.isOverdrive);
+    if (this.ui.btnFillFever) {
+      this.ui.btnFillFever.disabled = isGameOver || isFever;
+    }
+
+    // 하단 원버튼 상태 텍스트 및 강조
+    this.ui.btnRhythmHit.disabled = isGameOver || isPaused || (!isReady && !isFever);
+    this.ui.btnRhythmHit.classList.toggle('ready', isReady);
+    this.ui.btnRhythmHit.classList.toggle('overdrive', isFever);
+
+    if (isFever) {
+      this.ui.btnRhythmHit.innerHTML = 'RHYTHM HIT <span class="key-hint">SPACE</span>';
+    } else if (isReady) {
+      this.ui.btnRhythmHit.innerHTML = 'FEVER 발동! <span class="key-hint">SPACE</span>';
+    } else {
+      this.ui.btnRhythmHit.innerHTML = `FEVER ${pct}% <span class="key-hint">대기</span>`;
+    }
 
     this.ui.gameoverOverlay.classList.toggle('hidden', !isGameOver);
     if (isGameOver) {

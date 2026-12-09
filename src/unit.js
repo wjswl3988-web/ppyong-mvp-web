@@ -1,8 +1,5 @@
 /**
- * Unit & UnitManager — 내부 슬롯 배치 아군 유닛, 자동 사격 및 오버드라이브 모듈
- *
- * Quest 1-4 업데이트:
- * - 오버드라이브 발사 시 현재 리듬 등급(GOOD/PERFECT)과 콤보에 따른 knockbackAmount를 투사체에 전달
+ * Unit & UnitManager — 내부 슬롯 배치 아군 유닛, 자동 사격 및 피버 오버드라이브 모듈
  */
 export class Unit {
   constructor(id, { slotId, fireInterval = 0.6, damage = 35 } = {}) {
@@ -53,7 +50,7 @@ export class Unit {
     this.recoil = 1;
 
     const overdrive = this.isOverdrive;
-    const isPerfectShot = overdrive && rhythm.isPerfectOverdrive;
+    const isPerfectShot = overdrive && rhythm.isPerfectBoost;
     const knockbackAmount = overdrive ? rhythm.getKnockbackAmount() : 0;
 
     projectileManager.spawn({
