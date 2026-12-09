@@ -1,9 +1,5 @@
 /**
- * Enemy & EnemyManager — 1차원 트랙 거리(distance) 기반 적 개체, HP/피격, 부드러운 트랙 넉백 모듈
- *
- * Quest 1-4 업데이트:
- * - applyKnockback(amount): distance를 스폰 지점(0) 이상으로 클램핑하며 부드럽게 뒤로 밀려나게 처리
- * - knockbackTrailTimer: 밀려나는 동안 잔상 렌더링용 타이머
+ * Enemy & EnemyManager — 1차원 트랙 거리(distance) 기반 적 개체, 웨이브별 스폰/HP 스케일링, 트랙 넉백 모듈
  */
 export class Enemy {
   constructor(id, { distance = 0, speed = 120, radius = 11, maxHp = 100 } = {}) {
@@ -17,7 +13,6 @@ export class Enemy {
     this.isDead = false;
     this.hitFlashTimer = 0;
 
-    // 부드러운 트랙 넉백 상태
     this.knockbackRemaining = 0;
     this.knockbackTrailTimer = 0;
   }
@@ -26,7 +21,6 @@ export class Enemy {
     if (this.isDead) return;
 
     if (this.knockbackRemaining > 0.2) {
-      // 뿅망치 광역 넉백 시 묵직하고 빠르게 뒤쪽(distance 감소)으로 밀림 — 0 미만 클램핑
       const pushStep = Math.min(this.knockbackRemaining, Math.max(420, this.knockbackRemaining * 11) * dt);
       this.distance = Math.max(0, this.distance - pushStep);
       this.knockbackRemaining = Math.max(0, this.knockbackRemaining - pushStep);
@@ -59,9 +53,6 @@ export class Enemy {
     return false;
   }
 
-  /**
-   * Quest 1-4 부드러운 트랙 넉백 적용 (0 이상 클램핑은 update에서 처리)
-   */
   applyKnockback(amount) {
     if (this.isDead || amount <= 0) return;
     this.knockbackRemaining = Math.min(340, this.knockbackRemaining + amount);
@@ -70,48 +61,59 @@ export class Enemy {
 }
 
 export class EnemyManager {
-  constructor({
-    spawnInterval = 0.8,
-    baseSpeed = 120,
-    baseMaxHp = 100,
-    hpScalePerSecond = 0.015,
-  } = {}) {
-    this.spawnInterval = spawnInterval;
+  constructor({ baseSpawnInterval = 0.85, baseSpeed = 120, baseMaxHp = 100 } = {}) {
+    this.baseSpawnInterval = baseSpawnInterval;
     this.baseSpeed = baseSpeed;
     this.baseMaxHp = baseMaxHp;
-    this.hpScalePerSecond = hpScalePerSecond;
 
+    this.wave = 1;
     this.enemies = [];
     this.spawnTimer = 0;
     this._nextId = 1;
   }
 
   reset() {
+    this.wave = 1;
     this.enemies = [];
     this.spawnTimer = 0;
     this._nextId = 1;
   }
 
-  getScaledMaxHp(elapsedTime = 0) {
-    return Math.round(this.baseMaxHp * (1 + elapsedTime * this.hpScalePerSecond));
+  setWave(wave) {
+    this.wave = Math.max(1, wave);
+    this.spawnTimer = 0;
   }
 
-  spawnOne(track, distanceOffset = 0, elapsedTime = 0) {
+  /**
+   * 웨이브가 오를수록 스폰 주기 단축 (Wave 1: 0.85s -> Wave 5: ~0.50s -> 최소 0.24s)
+   */
+  get currentSpawnInterval() {
+    return Math.max(0.24, this.baseSpawnInterval * Math.pow(0.88, this.wave - 1));
+  }
+
+  /**
+   * 웨이브가 오를수록 최대 체력 증가 (Wave 1: 100 -> Wave 2: 130 -> Wave 3: 169...)
+   */
+  get currentMaxHp() {
+    return Math.round(this.baseMaxHp * Math.pow(1.3, this.wave - 1));
+  }
+
+  spawnOne(track, distanceOffset = 0) {
     const startDist = track.normalizeDistance(distanceOffset);
     const enemy = new Enemy(this._nextId++, {
       distance: startDist,
-      speed: this.baseSpeed,
+      speed: this.baseSpeed + (this.wave - 1) * 4,
       radius: 11,
-      maxHp: this.getScaledMaxHp(elapsedTime),
+      maxHp: this.currentMaxHp,
     });
     this.enemies.push(enemy);
     return enemy;
   }
 
-  spawnBurst(track, count, elapsedTime = 0) {
+  spawnBurst(track, count) {
     const spacing = 16;
     for (let i = 0; i < count; i++) {
-      this.spawnOne(track, i * spacing, elapsedTime);
+      this.spawnOne(track, i * spacing);
     }
   }
 
@@ -120,11 +122,12 @@ export class EnemyManager {
     this.enemies = this.enemies.filter((e) => !e.isDead);
   }
 
-  update(dt, track, elapsedTime = 0) {
+  update(dt, track) {
+    const interval = this.currentSpawnInterval;
     this.spawnTimer += dt;
-    while (this.spawnTimer >= this.spawnInterval) {
-      this.spawnTimer -= this.spawnInterval;
-      this.spawnOne(track, 0, elapsedTime);
+    while (this.spawnTimer >= interval) {
+      this.spawnTimer -= interval;
+      this.spawnOne(track, 0);
     }
 
     for (let i = 0; i < this.enemies.length; i++) {

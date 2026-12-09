@@ -1,10 +1,14 @@
 /**
- * EffectsManager — 타격감 연출 모듈 (0.03s Hit-stop, Screen Shake, 파편 파티클, 대형 뿅망치 AOE 충격파)
+ * EffectsManager — 타격감 연출 모듈
+ * - Hit-stop, Screen Shake, 파편 파티클, 뿅망치 AOE 충격파
+ * - Stage 2 추가: 광역 폭발탄 이펙트, 관통 레이저 빔, 뿅망치 지진파, 치명타(처형) 텍스트 팝업
  */
 export class EffectsManager {
   constructor() {
     this.particles = [];
     this.shockwaves = [];
+    this.beams = [];
+    this.floatingTexts = [];
 
     this.shakeTime = 0;
     this.shakeDuration = 0.16;
@@ -16,22 +20,16 @@ export class EffectsManager {
   reset() {
     this.particles = [];
     this.shockwaves = [];
+    this.beams = [];
+    this.floatingTexts = [];
     this.shakeTime = 0;
     this.shakeMagnitude = 0;
     this.hitStopTimer = 0;
   }
 
-  /**
-   * 주인공 뿅망치 내려찍기 타격감 연출:
-   * - 대형 광역 충격파 원(AOE 반경 시각화)
-   * - 사방으로 튀는 파편 파티클
-   * - 0.03초 짧은 히트스톱
-   * - 강렬한 화면 흔들림(Screen Shake)
-   */
   spawnHammerSlamImpact(x, y, { aoeRadius = 90, isPerfect = false, combo = 0, heroColor = '#fb923c' } = {}) {
     const particleCount = (isPerfect ? 22 : 14) + Math.min(combo, 12);
 
-    // 1. 타격 파편(Particles)
     for (let i = 0; i < particleCount; i++) {
       const angle = (Math.PI * 2 * i) / particleCount + (Math.random() - 0.5) * 0.35;
       const speed = (isPerfect ? 180 : 130) + Math.random() * (isPerfect ? 220 : 150);
@@ -51,7 +49,6 @@ export class EffectsManager {
       });
     }
 
-    // 2. 메인 대형 광역 충격파(AOE 반경 정확히 표시)
     this.shockwaves.push({
       x,
       y,
@@ -64,7 +61,6 @@ export class EffectsManager {
       lineWidth: isPerfect ? 5 : 3.5,
     });
 
-    // 내부 2차 임팩트 링
     this.shockwaves.push({
       x,
       y,
@@ -77,7 +73,6 @@ export class EffectsManager {
       lineWidth: 2.5,
     });
 
-    // 3. 강렬한 화면 흔들림 (PERFECT & 고콤보 비례)
     const targetMag = isPerfect
       ? Math.min(14, 7.5 + combo * 0.45)
       : Math.min(9.5, 4.5 + combo * 0.3);
@@ -86,13 +81,89 @@ export class EffectsManager {
     this.shakeDuration = isPerfect ? 0.18 : 0.13;
     this.shakeTime = this.shakeDuration;
 
-    // 4. 타격 순간 0.03초 짧은 히트스톱
     this.hitStopTimer = 0.03;
   }
 
   /**
-   * 18칸 아군 유닛 오버드라이브 탄환 명중 시 가벼운 스파크
+   * [광역 폭발탄] 붉은 폭발 이펙트
    */
+  spawnExplosion(x, y, radius = 66) {
+    this.shockwaves.push({
+      x,
+      y,
+      radius: 10,
+      maxRadius: radius,
+      color: '#fb923c',
+      fillColor: 'rgba(239, 68, 68, 0.28)',
+      life: 0.22,
+      maxLife: 0.22,
+      lineWidth: 3.5,
+    });
+
+    for (let i = 0; i < 10; i++) {
+      const angle = (Math.PI * 2 * i) / 10 + Math.random() * 0.3;
+      const speed = 90 + Math.random() * 110;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: 3.2 + Math.random() * 2,
+        color: i % 2 === 0 ? '#ef4444' : '#fb923c',
+        life: 0.22 + Math.random() * 0.1,
+        maxLife: 0.32,
+      });
+    }
+  }
+
+  /**
+   * [관통 레이저] 일직선 굵은 레이저 빔
+   */
+  spawnLaserBeam(x1, y1, x2, y2, { isOverdrive = false } = {}) {
+    this.beams.push({
+      x1,
+      y1,
+      x2,
+      y2,
+      color: isOverdrive ? '#38bdf8' : '#22d3ee',
+      width: isOverdrive ? 9 : 6.5,
+      life: 0.18,
+      maxLife: 0.18,
+    });
+  }
+
+  /**
+   * [뿅망치 지진파] 유닛 주변 추가 황금 충격파
+   */
+  spawnUnitQuake(x, y, radius = 128) {
+    this.shockwaves.push({
+      x,
+      y,
+      radius: 14,
+      maxRadius: radius,
+      color: '#facc15',
+      fillColor: 'rgba(250, 204, 21, 0.16)',
+      life: 0.26,
+      maxLife: 0.26,
+      lineWidth: 4,
+    });
+  }
+
+  /**
+   * [처형자의 일격] 3배 치명타 팝업 또는 코인/알림 텍스트
+   */
+  spawnFloatingText(x, y, text, color = '#f43f5e', size = 13) {
+    this.floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      size,
+      life: 0.48,
+      maxLife: 0.48,
+    });
+  }
+
   spawnOverdriveSpark(x, y) {
     for (let i = 0; i < 4; i++) {
       const angle = Math.random() * Math.PI * 2;
@@ -144,6 +215,22 @@ export class EffectsManager {
     }
     if (this.shockwaves.length > 0) {
       this.shockwaves = this.shockwaves.filter((s) => s.life > 0);
+    }
+
+    for (let i = 0; i < this.beams.length; i++) {
+      this.beams[i].life -= dt;
+    }
+    if (this.beams.length > 0) {
+      this.beams = this.beams.filter((b) => b.life > 0);
+    }
+
+    for (let i = 0; i < this.floatingTexts.length; i++) {
+      const ft = this.floatingTexts[i];
+      ft.y -= 28 * dt;
+      ft.life -= dt;
+    }
+    if (this.floatingTexts.length > 0) {
+      this.floatingTexts = this.floatingTexts.filter((ft) => ft.life > 0);
     }
   }
 

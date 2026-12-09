@@ -1,5 +1,10 @@
+import { AUGMENT_MAP } from './augments.js';
+
 /**
- * Renderer — 순수 도형 기반 2D 캔버스 렌더러 (주인공 듀오 뿅망치 내려찍기 + 피버 타임)
+ * Renderer — Stage 2 캔버스 렌더러
+ * - 슬롯 하단 장착 증강 보석/별 아이콘(1~3개) + 3개 완성 시 에이스 금색 오라
+ * - 증강 장착 대상 선택 모드(augment_equip) 시 장착 가능한 유닛 밝은 펄스 하이라이트
+ * - 관통 레이저 빔, 광역 폭발탄, 뿅망치 지진파, 치명타 팝업 렌더링
  */
 export class Renderer {
   constructor(canvas) {
@@ -19,7 +24,15 @@ export class Renderer {
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 
-  render(track, enemies, projectiles, rhythm, effects, heroDuo, { elapsedTime, enemyLimit, hoveredSlotId, selectedSlotId }) {
+  render(
+    track,
+    enemies,
+    projectiles,
+    rhythm,
+    effects,
+    heroDuo,
+    { elapsedTime, enemyLimit, hoveredSlotId, selectedSlotId, isEquipMode },
+  ) {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
 
@@ -32,14 +45,16 @@ export class Renderer {
     this._drawTrack(ctx, track, rhythm);
     this._drawDirectionChevrons(ctx, track);
     this._drawRangeIndicators(ctx, track, hoveredSlotId, selectedSlotId);
-    this._drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId);
+    this._drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId, isEquipMode, elapsedTime);
     this._drawFeverAndRhythmBar(ctx, track, rhythm);
     this._drawSpawnPoint(ctx, track, elapsedTime);
     this._drawShockwaves(ctx, effects.shockwaves);
+    this._drawBeams(ctx, effects.beams);
     this._drawEnemies(ctx, track, enemies, enemyLimit);
     this._drawProjectiles(ctx, projectiles);
     this._drawHeroDuo(ctx, heroDuo, elapsedTime);
     this._drawParticles(ctx, effects.particles);
+    this._drawFloatingTexts(ctx, effects.floatingTexts);
 
     ctx.restore();
   }
@@ -167,20 +182,26 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId) {
+  _drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId, isEquipMode, elapsedTime) {
     ctx.save();
     const pulse = rhythm.beatPulse;
     const isPerfect = rhythm.isPerfectBoost;
+    const equipPulse = 0.5 + 0.5 * Math.sin(elapsedTime * 8);
 
     for (const slot of track.slots) {
       const r = Math.min(9, slot.size * 0.15);
       const { x, y, size, unit } = slot;
       const isHovered = slot.id === hoveredSlotId;
       const isSelected = slot.id === selectedSlotId;
+      const isEquipTarget = isEquipMode && unit && unit.canEquipAugment;
 
       ctx.beginPath();
       ctx.roundRect(x, y, size, size, r);
-      if (isSelected) {
+      if (isEquipTarget) {
+        ctx.fillStyle = isHovered
+          ? 'rgba(250, 204, 21, 0.34)'
+          : `rgba(56, 189, 248, ${0.18 + equipPulse * 0.16})`;
+      } else if (isSelected) {
         ctx.fillStyle = 'rgba(59, 130, 246, 0.24)';
       } else if (isHovered && !unit) {
         ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
@@ -191,15 +212,25 @@ export class Renderer {
 
       if (unit) {
         ctx.setLineDash([]);
-        ctx.strokeStyle = unit.isOverdrive
-          ? (isPerfect
-              ? `rgba(250, 204, 21, ${0.6 + pulse * 0.4})`
-              : `rgba(56, 189, 248, ${0.55 + pulse * 0.45})`)
-          : (isSelected ? '#60a5fa' : '#4a6096');
-        ctx.lineWidth = isSelected ? 2.5 : 1.75;
+        if (isEquipTarget) {
+          ctx.strokeStyle = isHovered ? '#fde047' : `rgba(253, 224, 71, ${0.55 + equipPulse * 0.45})`;
+          ctx.lineWidth = isHovered ? 3 : 2.5;
+        } else if (unit.isAce) {
+          // 3증강 완성 에이스 슬롯 금색 테두리
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2.5;
+        } else if (unit.isOverdrive) {
+          ctx.strokeStyle = isPerfect
+            ? `rgba(250, 204, 21, ${0.6 + pulse * 0.4})`
+            : `rgba(56, 189, 248, ${0.55 + pulse * 0.45})`;
+          ctx.lineWidth = 2;
+        } else {
+          ctx.strokeStyle = isSelected ? '#60a5fa' : '#4a6096';
+          ctx.lineWidth = isSelected ? 2.5 : 1.75;
+        }
       } else {
         ctx.setLineDash([5, 4]);
-        ctx.strokeStyle = isHovered ? '#7dd3fc' : '#4e5d91';
+        ctx.strokeStyle = isHovered && !isEquipMode ? '#7dd3fc' : '#4e5d91';
         ctx.lineWidth = 1.5;
       }
       ctx.stroke();
@@ -215,7 +246,9 @@ export class Renderer {
 
       if (!unit) {
         const cross = Math.min(8, size * 0.15);
-        ctx.strokeStyle = isHovered ? 'rgba(125, 211, 252, 0.75)' : 'rgba(130, 148, 206, 0.32)';
+        ctx.strokeStyle = isHovered && !isEquipMode
+          ? 'rgba(125, 211, 252, 0.75)'
+          : 'rgba(130, 148, 206, 0.32)';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(slot.cx - cross, slot.cy);
@@ -224,45 +257,77 @@ export class Renderer {
         ctx.lineTo(slot.cx, slot.cy + cross);
         ctx.stroke();
       } else {
-        const baseUnitSize = Math.round(size * 0.54);
+        const baseUnitSize = Math.round(size * 0.48);
         const overdriveScale = unit.isOverdrive ? 1 + pulse * 0.08 : 1;
         const scale = (1 + unit.recoil * 0.12) * overdriveScale;
         const uSize = baseUnitSize * scale;
+        const unitCenterY = slot.cy - (unit.augments.length > 0 ? 4 : 0);
 
         ctx.save();
-        ctx.translate(slot.cx, slot.cy);
+        ctx.translate(slot.cx, unitCenterY);
 
-        if (unit.isOverdrive) {
+        // 3증강 에이스 오라 (금색 테두리 광채)
+        if (unit.isAce) {
+          ctx.save();
+          ctx.shadowColor = '#facc15';
+          ctx.shadowBlur = 12 + Math.sin(elapsedTime * 6) * 4;
+          ctx.beginPath();
+          ctx.roundRect(-uSize * 0.5 - 4, -uSize * 0.5 - 4, uSize + 8, uSize + 8, 8);
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+          ctx.restore();
+        } else if (unit.isOverdrive) {
           ctx.save();
           ctx.shadowColor = isPerfect ? '#fde047' : '#38bdf8';
           ctx.shadowBlur = 10 + pulse * 10;
           ctx.beginPath();
-          ctx.roundRect(
-            -uSize * 0.5 - 3,
-            -uSize * 0.5 - 3,
-            uSize + 6,
-            uSize + 6,
-            7,
-          );
+          ctx.roundRect(-uSize * 0.5 - 3, -uSize * 0.5 - 3, uSize + 6, uSize + 6, 7);
           ctx.strokeStyle = isPerfect ? '#fde047' : (pulse > 0.45 ? '#fde047' : '#38bdf8');
           ctx.lineWidth = 2.5;
           ctx.stroke();
           ctx.restore();
         }
 
+        // 유닛 본체 (파란색 정사각형)
         ctx.beginPath();
         ctx.roundRect(-uSize * 0.5, -uSize * 0.5, uSize, uSize, 5);
         ctx.fillStyle = unit.isOverdrive ? '#0ea5e9' : '#3b82f6';
         ctx.fill();
         ctx.lineWidth = 2;
-        ctx.strokeStyle = unit.isOverdrive ? '#fef08a' : '#172554';
+        ctx.strokeStyle = unit.isAce ? '#fef08a' : (unit.isOverdrive ? '#bae6fd' : '#172554');
         ctx.stroke();
 
+        // 조준 방향 표시선
         ctx.rotate(unit.aimAngle);
-        ctx.fillStyle = unit.isOverdrive ? '#67e8f9' : '#fde047';
+        ctx.fillStyle = unit.hasAugment('laser')
+          ? '#22d3ee'
+          : (unit.isOverdrive ? '#67e8f9' : '#fde047');
         ctx.fillRect(uSize * 0.18, -2.5, uSize * 0.38, 5);
 
         ctx.restore();
+
+        // 슬롯 하단 장착된 증강 보석/별 아이콘 (최대 3개)
+        if (unit.augments.length > 0) {
+          const count = unit.augments.length;
+          const gemSpacing = Math.min(13, size * 0.24);
+          const startGemX = slot.cx - ((count - 1) * gemSpacing) * 0.5;
+          const gemY = y + size - 8;
+
+          for (let g = 0; g < count; g++) {
+            const aug = AUGMENT_MAP[unit.augments[g]];
+            const gx = startGemX + g * gemSpacing;
+            ctx.save();
+            ctx.translate(gx, gemY);
+            ctx.rotate(Math.PI * 0.25);
+            ctx.fillStyle = aug ? aug.color : '#fde047';
+            ctx.fillRect(-3.6, -3.6, 7.2, 7.2);
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(-3.6, -3.6, 7.2, 7.2);
+            ctx.restore();
+          }
+        }
       }
     }
 
@@ -432,9 +497,6 @@ export class Renderer {
     ctx.restore();
   }
 
-  /**
-   * 주인공 듀오(냥아치: 주황 원, 개야치: 하늘 원) + 뿅망치 내려찍기 애니메이션
-   */
   _drawHeroDuo(ctx, heroDuo, elapsedTime) {
     if (!heroDuo) return;
 
@@ -445,20 +507,17 @@ export class Renderer {
       const idleBob = isSlamming ? 0 : Math.sin(elapsedTime * 5 + i * Math.PI) * 2.5;
       const radius = isSlamming ? 16 : 14;
 
-      // 내려찍기 시 캐릭터를 타겟 지점 바로 옆에 배치해 뿅망치가 정확히 타겟을 강타
       const drawX = isSlamming ? h.x - 24 : h.x;
       const drawY = (isSlamming ? h.y - 10 : h.y) + idleBob;
 
       ctx.save();
       ctx.translate(drawX, drawY);
 
-      // 귀 디테일 (고양이 뾰족 귀 / 강아지 처진 귀)
       ctx.fillStyle = h.color;
       ctx.strokeStyle = h.stroke;
       ctx.lineWidth = 2;
 
       if (h.earType === 'cat') {
-        // 왼귀
         ctx.beginPath();
         ctx.moveTo(-11, -6);
         ctx.lineTo(-13, -18);
@@ -466,7 +525,7 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        // 오른귀
+
         ctx.beginPath();
         ctx.moveTo(11, -6);
         ctx.lineTo(13, -18);
@@ -475,7 +534,6 @@ export class Renderer {
         ctx.fill();
         ctx.stroke();
       } else {
-        // 강아지 둥근 귀
         ctx.beginPath();
         ctx.ellipse(-13, -2, 5, 9, 0.35, 0, Math.PI * 2);
         ctx.fill();
@@ -486,7 +544,6 @@ export class Renderer {
         ctx.stroke();
       }
 
-      // 주인공 본체 원
       ctx.beginPath();
       ctx.arc(0, 0, radius, 0, Math.PI * 2);
       ctx.fillStyle = h.color;
@@ -495,14 +552,12 @@ export class Renderer {
       ctx.strokeStyle = h.stroke;
       ctx.stroke();
 
-      // 눈 두 개
       ctx.fillStyle = '#0f172a';
       ctx.beginPath();
       ctx.arc(-4.5, -1.5, 2, 0, Math.PI * 2);
       ctx.arc(4.5, -1.5, 2, 0, Math.PI * 2);
       ctx.fill();
 
-      // 대기 중일 때 작은 이름 라벨
       if (!isSlamming) {
         ctx.fillStyle = 'rgba(226, 232, 240, 0.8)';
         ctx.font = '700 9px sans-serif';
@@ -513,10 +568,8 @@ export class Renderer {
 
       ctx.restore();
 
-      // 뿅망치 내려찍기 애니메이션 (도형으로 손잡이 + 거대한 망치 머리 표현)
       if (isSlamming) {
-        const progress = 1 - h.slamTimer / h.slamDuration; // 0(충돌 직후) -> 1(회수)
-        // 즉각 타격감: 시작 프레임부터 이미 쾅 내려친 각도에서 살짝 튕겨오름
+        const progress = 1 - h.slamTimer / h.slamDuration;
         const bounce = progress < 0.25 ? (progress / 0.25) * 0.15 : 0.15 * (1 - (progress - 0.25) / 0.75);
         const angle = -0.08 - bounce;
         const alpha = progress > 0.72 ? Math.max(0, 1 - (progress - 0.72) / 0.28) : 1;
@@ -527,7 +580,6 @@ export class Renderer {
         ctx.translate(drawX + 6, drawY + 2);
         ctx.rotate(angle);
 
-        // 손잡이
         const handleLen = 28 * s;
         ctx.fillStyle = '#fde047';
         ctx.strokeStyle = '#713f12';
@@ -537,7 +589,6 @@ export class Renderer {
         ctx.fill();
         ctx.stroke();
 
-        // 거대한 뿅망치 머리 (빨간/노랑 아코디언 배럴 도형)
         const headW = 22 * s;
         const headH = 38 * s;
         const headX = handleLen - 4 * s;
@@ -556,7 +607,6 @@ export class Renderer {
         ctx.strokeStyle = '#4c0519';
         ctx.stroke();
 
-        // 망치 양쪽 노란 띠 (뿅망치 포인트)
         ctx.fillStyle = '#fde047';
         ctx.fillRect(headX + 2, headY + 4 * s, headW - 4, 5 * s);
         ctx.fillRect(headX + 2, headY + headH - 9 * s, headW - 4, 5 * s);
@@ -621,6 +671,41 @@ export class Renderer {
     ctx.restore();
   }
 
+  _drawBeams(ctx, beams) {
+    if (beams.length === 0) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < beams.length; i++) {
+      const b = beams[i];
+      const alpha = Math.max(0, b.life / b.maxLife);
+
+      // 외곽 네온 글로우 빔
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.strokeStyle = b.color;
+      ctx.shadowColor = b.color;
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = b.width * (0.6 + alpha * 0.4);
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+      ctx.restore();
+
+      // 내부 흰색 코어
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(2, b.width * 0.36 * alpha);
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   _drawEnemies(ctx, track, enemies, enemyLimit) {
     const isDanger = enemies.length >= enemyLimit - 5;
 
@@ -680,7 +765,19 @@ export class Renderer {
     for (let i = 0; i < projectiles.length; i++) {
       const p = projectiles[i];
 
-      if (p.isOverdriveShot) {
+      if (p.hasExplosive) {
+        ctx.save();
+        ctx.shadowColor = '#f97316';
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius + 1, 0, Math.PI * 2);
+        ctx.fillStyle = '#fb923c';
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#fef08a';
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.isOverdriveShot) {
         ctx.save();
         ctx.shadowColor = p.isPerfectShot ? '#fde047' : '#22d3ee';
         ctx.shadowBlur = p.isPerfectShot ? 14 : 10;
@@ -723,6 +820,25 @@ export class Renderer {
       ctx.globalAlpha = alpha;
       ctx.fillStyle = p.color;
       ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+    }
+    ctx.restore();
+  }
+
+  _drawFloatingTexts(ctx, texts) {
+    if (texts.length === 0) return;
+    ctx.save();
+    for (let i = 0; i < texts.length; i++) {
+      const ft = texts[i];
+      const alpha = Math.max(0, ft.life / ft.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.font = `900 ${ft.size}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(15, 20, 34, 0.9)';
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
     }
     ctx.restore();
   }

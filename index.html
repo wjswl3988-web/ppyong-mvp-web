@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Quest 1-4 · 피버 타임 &amp; 트랙 넉백 프로토타입</title>
+  <title>Stage 2 · 웨이브 &amp; 코인 &amp; 3택 1 유닛 증강 프로토타입</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -11,12 +11,16 @@
     <!-- 상단 HUD -->
     <header class="top-hud">
       <div class="hud-card" id="enemy-count-card">
-        <span class="hud-label">현재 적 수</span>
+        <span class="hud-label">적 수</span>
         <span class="hud-value" id="enemy-count-value">0 / 50</span>
       </div>
-      <div class="hud-card">
-        <span class="hud-label">생존 시간</span>
-        <span class="hud-value" id="survival-time-value">00:00.0</span>
+      <div class="hud-card wave-card">
+        <span class="hud-label">진행</span>
+        <span class="hud-value" id="wave-value">WAVE 1 · 30.0s</span>
+      </div>
+      <div class="hud-card gold-card">
+        <span class="hud-label">보유 코인</span>
+        <span class="hud-value gold-text" id="gold-value">150 G</span>
       </div>
       <div class="hud-card fever-card" id="fever-card">
         <div class="fever-top">
@@ -36,6 +40,18 @@
       <!-- 일시정지 배지 -->
       <div class="paused-badge hidden" id="paused-badge">PAUSED</div>
 
+      <!-- 선택된 유닛 증강 정보 칩 -->
+      <div class="unit-info-bar hidden" id="unit-info-bar"></div>
+
+      <!-- 증강 장착 대상 선택 배너 -->
+      <div class="equip-banner hidden" id="equip-banner">
+        <span class="equip-banner-text" id="equip-banner-text">장착할 아군 유닛을 클릭하세요!</span>
+        <div class="equip-banner-actions">
+          <button type="button" class="banner-btn" id="btn-equip-cancel">카드 다시 보기</button>
+          <button type="button" class="banner-btn skip hidden" id="btn-equip-skip">건너뛰고 다음 웨이브</button>
+        </div>
+      </div>
+
       <!-- 하단 중앙 원버튼 피버/리듬 입력 버튼 -->
       <div class="rhythm-action-wrap">
         <button type="button" class="rhythm-hit-btn" id="btn-rhythm-hit">
@@ -45,10 +61,24 @@
 
       <!-- 디버그 테스트 버튼 (화면 구석) -->
       <div class="debug-panel">
-        <button type="button" class="debug-btn fever-debug" id="btn-fill-fever">피버 100% 즉시 충전</button>
+        <button type="button" class="debug-btn wave-debug" id="btn-skip-wave">웨이브 완료</button>
+        <button type="button" class="debug-btn fever-debug" id="btn-fill-fever">피버 100% 충전</button>
         <button type="button" class="debug-btn" id="btn-mute">소리 ON</button>
-        <button type="button" class="debug-btn accent" id="btn-spawn-10">+10마리 즉시 소환</button>
+        <button type="button" class="debug-btn accent" id="btn-spawn-10">+10마리 소환</button>
         <button type="button" class="debug-btn" id="btn-toggle-pause">일시정지</button>
+      </div>
+
+      <!-- 웨이브 클리어 & 3택 1 증강 선택 모달 -->
+      <div class="augment-overlay hidden" id="augment-overlay">
+        <div class="augment-modal">
+          <h2 class="wave-clear-title" id="wave-clear-title">WAVE 1 CLEAR!</h2>
+          <p class="wave-clear-reward" id="wave-clear-reward">기본 보상 +100 G</p>
+          <p class="augment-guide">증강 1개를 선택한 뒤, 보드 위 원하는 아군 유닛을 클릭해 장착하세요.</p>
+          <div class="augment-cards" id="augment-cards"></div>
+          <div class="augment-footer">
+            <button type="button" class="reroll-btn" id="btn-reroll">리롤 (30 G)</button>
+          </div>
+        </div>
       </div>
 
       <!-- 게임 오버 오버레이 -->
@@ -56,7 +86,7 @@
         <div class="gameover-modal">
           <h1 class="gameover-title">GAME OVER</h1>
           <p class="gameover-sub" id="gameover-reason">트랙 적 수 50마리 초과!</p>
-          <p class="gameover-stats" id="gameover-stats">생존 시간 00:00.0</p>
+          <p class="gameover-stats" id="gameover-stats">도달 WAVE 1</p>
           <button type="button" class="restart-btn" id="btn-restart">다시 시작 (Restart)</button>
         </div>
       </div>
