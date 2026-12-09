@@ -96,11 +96,14 @@ export class RhythmEngine {
   }
 
   /**
-   * 디버그 버튼용: 피버 게이지 100% 즉시 충전
+   * 디버그 버튼 또는 보스 처치 보상용: 피버 게이지 100% 즉시 충전
    */
   fillFeverGauge() {
-    if (this.isFever) return;
     this.feverGauge = 100;
+    if (this.isFever) {
+      // 이미 피버 중이라면 남은 피버 시간을 8초로 풀 충전
+      this.feverTimer = this.feverDuration;
+    }
   }
 
   /**

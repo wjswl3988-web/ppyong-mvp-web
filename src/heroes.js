@@ -84,7 +84,7 @@ export class HeroDuo {
    * - 가장 앞서 나간 적(distance 최대) 지점에 광역 뿅망치 내려찍기
    * - 반경 내 모든 적 즉시 피격 + 트랙 넉백 + 0.03s 히트스톱 + 흔들림 + 파편/충격파
    */
-  triggerHammerSlam({ isPerfect, combo, track, enemies, effects, onEnemyKilled }) {
+  triggerHammerSlam({ isPerfect, combo, knockbackMultiplier = 1, track, enemies, effects, onEnemyKilled }) {
     const hero = this.heroes[this.nextTurnIndex];
     this.nextTurnIndex = (this.nextTurnIndex + 1) % this.heroes.length;
 
@@ -105,7 +105,7 @@ export class HeroDuo {
     const comboCapped = Math.min(combo, 25);
     const hammerScale = (isPerfect ? 1.38 : 1.0) + comboCapped * 0.045;
     const aoeRadius = Math.round((isPerfect ? 118 : 76) + comboCapped * 6.5);
-    const knockbackDist = Math.round((isPerfect ? 128 : 62) * (1 + comboCapped * 0.1));
+    const knockbackDist = Math.round((isPerfect ? 128 : 62) * (1 + comboCapped * 0.1) * knockbackMultiplier);
     const smashDamage = Math.round((isPerfect ? 44 : 24) * (1 + comboCapped * 0.05));
 
     hero.slamX = targetPt.x;
@@ -133,7 +133,8 @@ export class HeroDuo {
         if (killed) {
           if (onEnemyKilled) onEnemyKilled(e);
         } else {
-          e.applyKnockback(knockbackDist);
+          // 보스는 PERFECT 뿅망치에만 저항을 뚫고 크게 넉백
+          e.applyKnockback(knockbackDist, { isPerfectHammer: isPerfect });
         }
       }
     }

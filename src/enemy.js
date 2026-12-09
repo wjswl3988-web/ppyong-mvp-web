@@ -1,12 +1,13 @@
 /**
- * Enemy & EnemyManager — 1차원 트랙 거리(distance) 기반 적 개체, 웨이브별 스폰/HP 스케일링, 트랙 넉백 모듈
+ * Enemy & EnemyManager — 1차원 트랙 거리(distance) 기반 적 개체, 5웨이브 보스전, 넉백 저항 모듈
  */
 export class Enemy {
-  constructor(id, { distance = 0, speed = 120, radius = 11, maxHp = 100 } = {}) {
+  constructor(id, { distance = 0, speed = 120, radius = 11, maxHp = 100, isBoss = false } = {}) {
     this.id = id;
     this.distance = distance;
     this.speed = speed;
     this.radius = radius;
+    this.isBoss = isBoss;
 
     this.maxHp = maxHp;
     this.hp = maxHp;
@@ -53,9 +54,18 @@ export class Enemy {
     return false;
   }
 
-  applyKnockback(amount) {
+  /**
+   * 트랙 넉백 적용
+   * - 보스는 일반 넉백에 강한 저항력(20%만 적용)
+   * - 피버 타임 PERFECT 뿅망치(isPerfectHammer = true)에는 저항을 뚫고 크게 밀려남(85% 적용)
+   */
+  applyKnockback(amount, { isPerfectHammer = false } = {}) {
     if (this.isDead || amount <= 0) return;
-    this.knockbackRemaining = Math.min(340, this.knockbackRemaining + amount);
+    let effective = amount;
+    if (this.isBoss) {
+      effective = isPerfectHammer ? amount * 0.85 : amount * 0.18;
+    }
+    this.knockbackRemaining = Math.min(360, this.knockbackRemaining + effective);
     this.knockbackTrailTimer = 0.26;
   }
 }
@@ -84,16 +94,10 @@ export class EnemyManager {
     this.spawnTimer = 0;
   }
 
-  /**
-   * 웨이브가 오를수록 스폰 주기 단축 (Wave 1: 0.85s -> Wave 5: ~0.50s -> 최소 0.24s)
-   */
   get currentSpawnInterval() {
     return Math.max(0.24, this.baseSpawnInterval * Math.pow(0.88, this.wave - 1));
   }
 
-  /**
-   * 웨이브가 오를수록 최대 체력 증가 (Wave 1: 100 -> Wave 2: 130 -> Wave 3: 169...)
-   */
   get currentMaxHp() {
     return Math.round(this.baseMaxHp * Math.pow(1.3, this.wave - 1));
   }
@@ -105,9 +109,26 @@ export class EnemyManager {
       speed: this.baseSpeed + (this.wave - 1) * 4,
       radius: 11,
       maxHp: this.currentMaxHp,
+      isBoss: false,
     });
     this.enemies.push(enemy);
     return enemy;
+  }
+
+  /**
+   * 5의 배수 웨이브(5, 10, 15...) 전용 거대 BOSS 스폰
+   */
+  spawnBoss(track) {
+    const bossHp = Math.round(this.currentMaxHp * 16);
+    const boss = new Enemy(this._nextId++, {
+      distance: 0,
+      speed: Math.round((this.baseSpeed + (this.wave - 1) * 3) * 0.72),
+      radius: 30, // 일반 적(11px) 대비 약 3배 크기
+      maxHp: bossHp,
+      isBoss: true,
+    });
+    this.enemies.push(boss);
+    return boss;
   }
 
   spawnBurst(track, count) {

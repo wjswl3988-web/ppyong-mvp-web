@@ -31,6 +31,7 @@ export class Renderer {
     rhythm,
     effects,
     heroDuo,
+    buffLinks,
     { elapsedTime, enemyLimit, hoveredSlotId, selectedSlotId, isEquipMode },
   ) {
     const ctx = this.ctx;
@@ -45,6 +46,7 @@ export class Renderer {
     this._drawTrack(ctx, track, rhythm);
     this._drawDirectionChevrons(ctx, track);
     this._drawRangeIndicators(ctx, track, hoveredSlotId, selectedSlotId);
+    this._drawBuffLinks(ctx, buffLinks, elapsedTime);
     this._drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId, isEquipMode, elapsedTime);
     this._drawFeverAndRhythmBar(ctx, track, rhythm);
     this._drawSpawnPoint(ctx, track, elapsedTime);
@@ -147,7 +149,7 @@ export class Renderer {
 
     if (selectedSlotId !== null) {
       const selectedSlot = track.getSlotById(selectedSlotId);
-      if (selectedSlot && selectedSlot.unit) {
+      if (selectedSlot && selectedSlot.unit && selectedSlot.unit.isDealer) {
         this._drawRangeCircle(ctx, selectedSlot.cx, selectedSlot.cy, range, {
           fill: 'rgba(59, 130, 246, 0.14)',
           stroke: 'rgba(96, 165, 250, 0.65)',
@@ -166,6 +168,28 @@ export class Renderer {
         });
       }
     }
+  }
+
+  /**
+   * 버프 서포터 -> 상하좌우 인접 딜러 은은한 초록색 연결선 (시각적 절제)
+   */
+  _drawBuffLinks(ctx, buffLinks, elapsedTime) {
+    if (!buffLinks || buffLinks.length === 0) return;
+    // 120 BPM (초당 2박) 박동에 맞춘 은은한 밝기 변화
+    const bpmPulse = 0.5 + 0.5 * Math.sin(elapsedTime * Math.PI * 4);
+    ctx.save();
+    ctx.strokeStyle = `rgba(74, 222, 128, ${0.28 + bpmPulse * 0.24})`;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([5, 5]);
+    for (let i = 0; i < buffLinks.length; i++) {
+      const { fromSlot, toSlot } = buffLinks[i];
+      ctx.beginPath();
+      ctx.moveTo(fromSlot.cx, fromSlot.cy);
+      ctx.lineTo(toSlot.cx, toSlot.cy);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   _drawRangeCircle(ctx, cx, cy, radius, { fill, stroke, dashed }) {
@@ -256,6 +280,44 @@ export class Renderer {
         ctx.moveTo(slot.cx, slot.cy - cross);
         ctx.lineTo(slot.cx, slot.cy + cross);
         ctx.stroke();
+      } else if (unit.isBuffer) {
+        // [버프 서포터]: 초록색 원형, 120 BPM에 맞춰 제자리 통통 튀는 모션
+        const beatWave = Math.abs(Math.sin(elapsedTime * Math.PI * 2)); // 120 BPM (0.5s 주기)
+        const bounceY = -beatWave * 4.5;
+        const rBuf = Math.round(size * 0.255);
+
+        ctx.save();
+        ctx.translate(slot.cx, slot.cy + bounceY);
+
+        // 은은한 초록 버프 오라 링
+        ctx.beginPath();
+        ctx.arc(0, 0, rBuf + 4 + beatWave * 2, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(74, 222, 128, ${0.32 + beatWave * 0.25})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 본체 (초록 원형)
+        ctx.beginPath();
+        ctx.arc(0, 0, rBuf, 0, Math.PI * 2);
+        ctx.fillStyle = '#22c55e';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#14532d';
+        ctx.stroke();
+
+        // 중앙 '+' 버프 마크
+        const pSize = Math.max(4, rBuf * 0.42);
+        ctx.strokeStyle = '#ecfdf5';
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-pSize, 0);
+        ctx.lineTo(pSize, 0);
+        ctx.moveTo(0, -pSize);
+        ctx.lineTo(0, pSize);
+        ctx.stroke();
+
+        ctx.restore();
       } else {
         const baseUnitSize = Math.round(size * 0.48);
         const overdriveScale = unit.isOverdrive ? 1 + pulse * 0.08 : 1;
@@ -265,6 +327,15 @@ export class Renderer {
 
         ctx.save();
         ctx.translate(slot.cx, unitCenterY);
+
+        // 인접 버프 서포터 적용 중이면 은은한 초록 외곽 링
+        if (unit.adjacentBufferCount > 0) {
+          ctx.beginPath();
+          ctx.roundRect(-uSize * 0.5 - 5.5, -uSize * 0.5 - 5.5, uSize + 11, uSize + 11, 9);
+          ctx.strokeStyle = 'rgba(74, 222, 128, 0.55)';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
 
         // 3증강 에이스 오라 (금색 테두리 광채)
         if (unit.isAce) {
@@ -306,6 +377,15 @@ export class Renderer {
         ctx.fillRect(uSize * 0.18, -2.5, uSize * 0.38, 5);
 
         ctx.restore();
+
+        // 인접 버프 배지 (+35% / +70%...)
+        if (unit.adjacentBufferCount > 0 && size >= 40) {
+          ctx.fillStyle = '#4ade80';
+          ctx.font = '800 9px sans-serif';
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'top';
+          ctx.fillText(`+${unit.adjacentBufferCount * 35}%`, x + size - 4, y + 4);
+        }
 
         // 슬롯 하단 장착된 증강 보석/별 아이콘 (최대 3개)
         if (unit.augments.length > 0) {
@@ -727,35 +807,86 @@ export class Renderer {
         ctx.restore();
       }
 
+      // 적 본체 (보스는 3배 크기 + 진홍색 + 왕관 + 굵은 체력 바)
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, enemy.radius, 0, Math.PI * 2);
-      ctx.fillStyle = isFlashing ? '#ffffff' : (isDanger ? '#ff3b3b' : '#ef4444');
+      if (isFlashing) {
+        ctx.fillStyle = '#ffffff';
+      } else if (enemy.isBoss) {
+        ctx.fillStyle = '#be123c';
+      } else {
+        ctx.fillStyle = isDanger ? '#ff3b3b' : '#ef4444';
+      }
       ctx.fill();
 
-      ctx.lineWidth = 2;
+      ctx.lineWidth = enemy.isBoss ? 3.5 : 2;
       ctx.strokeStyle = isFlashing
         ? '#fef08a'
-        : (enemy.knockbackTrailTimer > 0 ? '#fde047' : '#24141d');
+        : (enemy.isBoss ? '#fde047' : (enemy.knockbackTrailTimer > 0 ? '#fde047' : '#24141d'));
       ctx.stroke();
 
       if (!isFlashing) {
         ctx.beginPath();
-        ctx.arc(pt.x - enemy.radius * 0.3, pt.y - enemy.radius * 0.3, enemy.radius * 0.26, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.arc(pt.x - enemy.radius * 0.3, pt.y - enemy.radius * 0.3, enemy.radius * 0.24, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
         ctx.fill();
       }
 
-      const barW = 24;
-      const barH = 4;
-      const barX = pt.x - barW * 0.5;
-      const barY = pt.y - enemy.radius - 9;
-      const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
+      if (enemy.isBoss) {
+        // 보스 왕관 도형
+        const cy = pt.y - enemy.radius - 2;
+        ctx.save();
+        ctx.translate(pt.x, cy);
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(-16, -13);
+        ctx.lineTo(-6, -6);
+        ctx.lineTo(0, -16);
+        ctx.lineTo(6, -6);
+        ctx.lineTo(16, -13);
+        ctx.lineTo(14, 0);
+        ctx.closePath();
+        ctx.fillStyle = '#facc15';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#713f12';
+        ctx.stroke();
+        ctx.restore();
 
-      ctx.fillStyle = 'rgba(15, 18, 30, 0.85)';
-      ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+        // 보스 굵은 체력 바
+        const barW = 64;
+        const barH = 8;
+        const barX = pt.x - barW * 0.5;
+        const barY = pt.y - enemy.radius - 28;
+        const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
 
-      ctx.fillStyle = ratio > 0.5 ? '#4ade80' : (ratio > 0.25 ? '#facc15' : '#f87171');
-      ctx.fillRect(barX, barY, barW * ratio, barH);
+        ctx.fillStyle = 'rgba(15, 18, 30, 0.92)';
+        ctx.fillRect(barX - 2, barY - 2, barW + 4, barH + 4);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(barX - 2, barY - 2, barW + 4, barH + 4);
+
+        ctx.fillStyle = '#f43f5e';
+        ctx.fillRect(barX, barY, barW * ratio, barH);
+
+        ctx.fillStyle = '#fde047';
+        ctx.font = '900 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(`BOSS ${Math.ceil(enemy.hp)}`, pt.x, barY - 3);
+      } else {
+        const barW = 24;
+        const barH = 4;
+        const barX = pt.x - barW * 0.5;
+        const barY = pt.y - enemy.radius - 9;
+        const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
+
+        ctx.fillStyle = 'rgba(15, 18, 30, 0.85)';
+        ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+
+        ctx.fillStyle = ratio > 0.5 ? '#4ade80' : (ratio > 0.25 ? '#facc15' : '#f87171');
+        ctx.fillRect(barX, barY, barW * ratio, barH);
+      }
     }
     ctx.restore();
   }

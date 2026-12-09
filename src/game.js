@@ -9,10 +9,10 @@ import { Renderer } from './renderer.js';
 import { AUGMENT_MAP, rollRandomAugments } from './augments.js';
 
 /**
- * Game — Stage 2 통합 컨트롤러
- * - 코인 경제 (초기 150 G, 배치 50 G, 처치 +5 G, 웨이브 보상 100 G + 뿅망치 타격당 +15 G)
- * - 30초 웨이브 진행 및 난이도 스케일링
- * - 웨이브 클리어 -> 3택 1 증강 카드(리롤 30 G) -> 개별 유닛 지정 장착(최대 3개, 에이스 오라)
+ * Game — Stage 3 통합 컨트롤러
+ * - 70% 딜러 / 30% 버프 서포터 확률 소환 + 판매(25 G 환급) + 인접 4칸 공속/넉백 +35% 중첩
+ * - 5의 배수 웨이브 거대 BOSS 등장 + 처치 시 +200 G & 피버 100% 즉시 충전 (`BOSS DOWN! FEVER READY!`)
+ * - 50마리 초과 시 GAME OVER 결과 정산 모달 (최종 웨이브, 총 처치 수, 피버 뿅망치 누적 타격 수) + 다시 도전하기
  */
 export class Game {
   constructor({ canvas, ui }) {
@@ -20,7 +20,9 @@ export class Game {
     this.WAVE_DURATION = 30.0;
     this.INITIAL_GOLD = 150;
     this.UNIT_COST = 50;
+    this.SELL_REFUND = 25;
     this.KILL_GOLD = 5;
+    this.BOSS_KILL_GOLD = 200;
     this.WAVE_BASE_REWARD = 100;
     this.HAMMER_BONUS_PER_HIT = 15;
     this.REROLL_COST = 30;
@@ -53,7 +55,16 @@ export class Game {
     this.wave = 1;
     this.waveTimer = this.WAVE_DURATION;
     this.waveHammerHits = 0;
+
+    // 결과 정산용 누적 통계
+    this.totalKills = 0;
+    this.totalHammerHits = 0;
     this.elapsedAnimTime = 0;
+
+    // 보스 등장 / 보스 처치 배너 알림 타이머
+    this.bossBannerTimer = 0;
+    this.bossBannerMessage = '';
+    this.bossBannerType = 'down'; // 'spawn' | 'down'
 
     this.currentOffers = [];
     this.pendingAugmentId = null;
@@ -75,10 +86,32 @@ export class Game {
     };
   }
 
+  _showBossBanner(message, type = 'down', duration = 2.4) {
+    this.bossBannerMessage = message;
+    this.bossBannerType = type;
+    this.bossBannerTimer = duration;
+  }
+
   _onEnemyKilled = (enemy) => {
-    this.gold += this.KILL_GOLD;
+    this.totalKills += 1;
     const pt = this.track.getPointAtDistance(enemy.distance);
-    this.effects.spawnFloatingText(pt.x, pt.y - 10, `+${this.KILL_GOLD}G`, '#fde047', 11);
+
+    if (enemy.isBoss) {
+      // 보스 처치 보너스: +200 G + FEVER GAUGE 100% 즉시 풀충전 + 알림
+      this.gold += this.BOSS_KILL_GOLD;
+      this.rhythm.fillFeverGauge();
+      this.effects.spawnHammerSlamImpact(pt.x, pt.y, {
+        aoeRadius: 150,
+        isPerfect: true,
+        combo: 10,
+        heroColor: '#fde047',
+      });
+      this.effects.spawnFloatingText(pt.x, pt.y - 24, `+${this.BOSS_KILL_GOLD}G!`, '#fde047', 16);
+      this._showBossBanner('BOSS DOWN! FEVER READY!', 'down', 2.8);
+    } else {
+      this.gold += this.KILL_GOLD;
+      this.effects.spawnFloatingText(pt.x, pt.y - 10, `+${this.KILL_GOLD}G`, '#fde047', 11);
+    }
   };
 
   _handleFeverOrRhythmAction() {
@@ -91,6 +124,7 @@ export class Game {
     if (res.type === 'fever_start' || res.type === 'perfect' || res.type === 'good') {
       const isPerfect = res.type === 'fever_start' || res.type === 'perfect';
       this.waveHammerHits += 1;
+      this.totalHammerHits += 1;
 
       this.heroDuo.triggerHammerSlam({
         isPerfect,
@@ -101,7 +135,6 @@ export class Game {
         onEnemyKilled: this._onEnemyKilled,
       });
 
-      // [뿅망치 지진파] 증강을 가진 유닛들도 주변 충격파 동시 발동!
       this.unitManager.triggerHammerQuakes({
         track: this.track,
         enemies: this.enemyManager.enemies,
@@ -147,7 +180,7 @@ export class Game {
         <div class="aug-icon">${aug.icon}</div>
         <div class="aug-name">${aug.name}</div>
         <div class="aug-desc">${aug.desc}</div>
-        <div class="aug-cta">선택 후 유닛 지정</div>
+        <div class="aug-cta">선택 후 공격 유닛 지정</div>
       `;
       btn.addEventListener('click', () => {
         this._selectAugmentCard(aug.id);
@@ -173,8 +206,29 @@ export class Game {
     this.waveHammerHits = 0;
     this.pendingAugmentId = null;
     this.enemyManager.setWave(this.wave);
+
+    // 5의 배수 웨이브마다 거대 BOSS 1마리 스폰!
+    if (this.wave % 5 === 0) {
+      this.enemyManager.spawnBoss(this.track);
+      this._showBossBanner(`WARNING! WAVE ${this.wave} BOSS 등장!`, 'spawn', 2.5);
+    }
+
     this.state = 'running';
     this._lastTimestamp = performance.now();
+    this._syncHud();
+    this._renderFrame();
+  }
+
+  _sellSelectedUnit() {
+    if (this.state !== 'running' && this.state !== 'paused') return;
+    if (this.selectedSlotId === null) return;
+    const slot = this.track.getSlotById(this.selectedSlotId);
+    if (!slot || !slot.unit) return;
+
+    this.unitManager.removeUnit(slot, this.track);
+    this.gold += this.SELL_REFUND;
+    this.effects.spawnFloatingText(slot.cx, slot.cy - 14, `+${this.SELL_REFUND}G 판매`, '#4ade80', 12);
+    this.selectedSlotId = null;
     this._syncHud();
     this._renderFrame();
   }
@@ -192,7 +246,10 @@ export class Game {
       this._handleFeverOrRhythmAction();
     });
 
-    // 증강 모달: 리롤 (30 G)
+    this.ui.btnSellUnit.addEventListener('click', () => {
+      this._sellSelectedUnit();
+    });
+
     this.ui.btnReroll.addEventListener('click', () => {
       if (this.state !== 'augment_pick') return;
       if (this.gold < this.REROLL_COST) return;
@@ -202,7 +259,6 @@ export class Game {
       this._syncHud();
     });
 
-    // 증강 장착 모드: 카드 다시 고르기
     this.ui.btnEquipCancel.addEventListener('click', () => {
       if (this.state !== 'augment_equip') return;
       this.pendingAugmentId = null;
@@ -211,13 +267,11 @@ export class Game {
       this._syncHud();
     });
 
-    // 증강 장착 모드: 장착할 유닛이 없을 때 건너뛰기
     this.ui.btnEquipSkip.addEventListener('click', () => {
       if (this.state !== 'augment_equip') return;
       this._startNextWave();
     });
 
-    // 디버그 버튼들
     if (this.ui.btnFillFever) {
       this.ui.btnFillFever.addEventListener('click', () => {
         if (this.state !== 'running' && this.state !== 'paused') return;
@@ -254,7 +308,6 @@ export class Game {
       this.canvas.style.cursor = 'default';
     });
 
-    // 캔버스 클릭: 일반(유닛 배치 50G / 사거리 & 증강 확인) vs 증강 장착 모드(대상 유닛 클릭)
     this.canvas.addEventListener('click', (e) => {
       if (this.state === 'gameover' || this.state === 'augment_pick') return;
       this.rhythm.unlockAudio();
@@ -262,22 +315,29 @@ export class Game {
       const pt = this._getCanvasPoint(e.clientX, e.clientY);
       const slot = this.track.getSlotAtPoint(pt.x, pt.y);
 
-      // 증강 장착 대상 유닛 클릭 처리
+      // 증강 장착 모드
       if (this.state === 'augment_equip') {
         if (!slot) return;
         if (!slot.unit) {
-          // 빈 슬롯을 클릭한 경우, 50 G가 있으면 즉시 유닛을 배치하고 바로 장착까지 편하게 가능하게 안내
           if (this.gold >= this.UNIT_COST) {
             this.gold -= this.UNIT_COST;
-            const newUnit = this.unitManager.placeUnit(slot, this.rhythm.isFever);
+            const newUnit = this.unitManager.placeRandomUnit(slot, this.track, {
+              isOverdriveActive: this.rhythm.isFever,
+              forceRole: 'dealer',
+            });
             newUnit.addAugment(this.pendingAugmentId);
             const aug = AUGMENT_MAP[this.pendingAugmentId];
             this.effects.spawnFloatingText(slot.cx, slot.cy - 18, `${aug.short} 장착!`, aug.color, 13);
             this.selectedSlotId = slot.id;
             this._startNextWave();
           } else {
-            this.effects.spawnFloatingText(slot.cx, slot.cy - 12, '유닛을 클릭하세요!', '#fde047', 12);
+            this.effects.spawnFloatingText(slot.cx, slot.cy - 12, '공격 유닛을 클릭하세요!', '#fde047', 12);
           }
+          return;
+        }
+
+        if (slot.unit.isBuffer) {
+          this.effects.spawnFloatingText(slot.cx, slot.cy - 16, '공격 유닛에만 장착 가능!', '#4ade80', 12);
           return;
         }
 
@@ -308,8 +368,12 @@ export class Game {
           return;
         }
         this.gold -= this.UNIT_COST;
-        this.unitManager.placeUnit(slot, this.rhythm.isFever);
-        this.effects.spawnFloatingText(slot.cx, slot.cy - 16, `-${this.UNIT_COST}G`, '#fde047', 12);
+        const unit = this.unitManager.placeRandomUnit(slot, this.track, {
+          isOverdriveActive: this.rhythm.isFever,
+        });
+        const label = unit.isBuffer ? '버프 서포터!' : '공격 유닛!';
+        const color = unit.isBuffer ? '#4ade80' : '#60a5fa';
+        this.effects.spawnFloatingText(slot.cx, slot.cy - 16, label, color, 12);
         this.selectedSlotId = slot.id;
       } else {
         this.selectedSlotId = this.selectedSlotId === slot.id ? null : slot.id;
@@ -345,6 +409,7 @@ export class Game {
   resize(width, height) {
     this.renderer.resize(width, height);
     this.track.updateLayout(width, height);
+    this.unitManager.recomputeAdjacencyBuffs(this.track);
     this.heroDuo.update(0, this.track);
     this._renderFrame();
   }
@@ -356,6 +421,10 @@ export class Game {
       const dt = Math.min((now - this._lastTimestamp) / 1000, 0.1);
       this._lastTimestamp = now;
       this.elapsedAnimTime += dt;
+
+      if (this.bossBannerTimer > 0) {
+        this.bossBannerTimer = Math.max(0, this.bossBannerTimer - dt);
+      }
 
       if (this.state === 'running') {
         this.rhythm.update(dt);
@@ -417,6 +486,10 @@ export class Game {
     this.wave = 1;
     this.waveTimer = this.WAVE_DURATION;
     this.waveHammerHits = 0;
+    this.totalKills = 0;
+    this.totalHammerHits = 0;
+    this.bossBannerTimer = 0;
+    this.bossBannerMessage = '';
     this.currentOffers = [];
     this.pendingAugmentId = null;
     this.hoveredSlotId = null;
@@ -471,23 +544,38 @@ export class Game {
     this.ui.augmentOverlay.classList.toggle('hidden', !isAugPick);
     this.ui.equipBanner.classList.toggle('hidden', !isAugEquip);
 
+    // 보스 등장/처치 배너
+    if (this.bossBannerTimer > 0 && !isGameOver) {
+      this.ui.bossBanner.textContent = this.bossBannerMessage;
+      this.ui.bossBanner.className = `boss-banner ${this.bossBannerType}`;
+    } else {
+      this.ui.bossBanner.className = 'boss-banner hidden';
+    }
+
     if (isAugEquip && this.pendingAugmentId) {
       const aug = AUGMENT_MAP[this.pendingAugmentId];
       const hasTarget = this.unitManager.hasEquippableUnit();
       this.ui.equipBannerText.textContent = hasTarget
-        ? `[${aug.name}] 장착할 아군 유닛을 클릭하세요! (최대 3개)`
-        : `[${aug.name}] 배치된 유닛이 없거나 모두 3개 장착됨 — 빈 슬롯(50G) 클릭 또는 건너뛰기`;
+        ? `[${aug.name}] 장착할 공격 유닛을 클릭하세요! (최대 3개)`
+        : `[${aug.name}] 장착 가능한 공격 유닛 없음 — 빈 슬롯(50G) 클릭 또는 건너뛰기`;
       this.ui.btnEquipSkip.classList.toggle('hidden', hasTarget);
     }
 
-    // 선택된 유닛의 장착 증강 정보 칩 표시
+    // 선택된 유닛 정보 & 판매 버튼(25 G 환급)
     const selSlot = this.selectedSlotId !== null ? this.track.getSlotById(this.selectedSlotId) : null;
     if (selSlot && selSlot.unit && !isAugPick && !isAugEquip && !isGameOver) {
       const u = selSlot.unit;
-      const names = u.augments.length > 0
-        ? u.augments.map((id) => AUGMENT_MAP[id]?.short || id).join(' · ')
-        : '증강 없음';
-      this.ui.unitInfoBar.textContent = `S${selSlot.id + 1} 유닛 (${u.augments.length}/3)${u.isAce ? ' ★ACE' : ''} · ${names}`;
+      if (u.isBuffer) {
+        const linked = this.unitManager.getActiveBufferCountForSlot(selSlot, this.track);
+        this.ui.unitInfoText.textContent = `S${selSlot.id + 1} 버프 서포터 · 인접 ${linked}기 (+35% 공속/넉백)`;
+      } else {
+        const names = u.augments.length > 0
+          ? u.augments.map((id) => AUGMENT_MAP[id]?.short || id).join(' · ')
+          : '증강 없음';
+        const buffTag = u.adjacentBufferCount > 0 ? ` · 버프 +${u.adjacentBufferCount * 35}%` : '';
+        this.ui.unitInfoText.textContent =
+          `S${selSlot.id + 1} 공격 유닛 (${u.augments.length}/3)${u.isAce ? ' ★ACE' : ''}${buffTag} · ${names}`;
+      }
       this.ui.unitInfoBar.classList.remove('hidden');
     } else {
       this.ui.unitInfoBar.classList.add('hidden');
@@ -498,7 +586,7 @@ export class Game {
     this.ui.btnTogglePause.disabled = !isRunning && !isPaused;
     this.ui.btnSpawn10.disabled = !isRunning && !isPaused;
     if (this.ui.btnFillFever) {
-      this.ui.btnFillFever.disabled = (!isRunning && !isPaused) || isFever;
+      this.ui.btnFillFever.disabled = !isRunning && !isPaused;
     }
     if (this.ui.btnSkipWave) {
       this.ui.btnSkipWave.disabled = !isRunning;
@@ -516,10 +604,13 @@ export class Game {
       this.ui.btnRhythmHit.innerHTML = `FEVER ${pct}% <span class="key-hint">대기</span>`;
     }
 
+    // 게임 오버 결과 정산 모달
     this.ui.gameoverOverlay.classList.toggle('hidden', !isGameOver);
     if (isGameOver) {
-      this.ui.gameoverReason.textContent = `트랙 적 수 ${this.ENEMY_LIMIT}마리 초과! (현재 ${count}마리)`;
-      this.ui.gameoverStats.textContent = `도달 WAVE ${this.wave} · 보유 코인 ${this.gold} G`;
+      this.ui.gameoverReason.textContent = `트랙 적 수 한도 초과! (${count} / ${this.ENEMY_LIMIT})`;
+      this.ui.statWave.textContent = `WAVE ${this.wave}`;
+      this.ui.statKills.textContent = `${this.totalKills} 마리`;
+      this.ui.statHammers.textContent = `${this.totalHammerHits} 회`;
     }
   }
 
@@ -531,6 +622,7 @@ export class Game {
       this.rhythm,
       this.effects,
       this.heroDuo,
+      this.unitManager.buffLinks,
       {
         elapsedTime: this.elapsedAnimTime,
         enemyLimit: this.ENEMY_LIMIT,

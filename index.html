@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stage 2 · 웨이브 &amp; 코인 &amp; 3택 1 유닛 증강 프로토타입</title>
+  <title>Stage 3 · 버프 시너지 &amp; 보스전 &amp; 결과 정산 프로토타입</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -11,7 +11,7 @@
     <!-- 상단 HUD -->
     <header class="top-hud">
       <div class="hud-card" id="enemy-count-card">
-        <span class="hud-label">적 수</span>
+        <span class="hud-label">현재 적 수</span>
         <span class="hud-value" id="enemy-count-value">0 / 50</span>
       </div>
       <div class="hud-card wave-card">
@@ -40,12 +40,18 @@
       <!-- 일시정지 배지 -->
       <div class="paused-badge hidden" id="paused-badge">PAUSED</div>
 
-      <!-- 선택된 유닛 증강 정보 칩 -->
-      <div class="unit-info-bar hidden" id="unit-info-bar"></div>
+      <!-- 보스 등장 / 보스 처치 알림 배너 -->
+      <div class="boss-banner hidden" id="boss-banner">BOSS DOWN! FEVER READY!</div>
+
+      <!-- 선택된 유닛 정보 + 판매(25 G 환급) 바 -->
+      <div class="unit-info-bar hidden" id="unit-info-bar">
+        <span class="unit-info-text" id="unit-info-text"></span>
+        <button type="button" class="sell-btn" id="btn-sell-unit">판매 (+25 G)</button>
+      </div>
 
       <!-- 증강 장착 대상 선택 배너 -->
       <div class="equip-banner hidden" id="equip-banner">
-        <span class="equip-banner-text" id="equip-banner-text">장착할 아군 유닛을 클릭하세요!</span>
+        <span class="equip-banner-text" id="equip-banner-text">장착할 공격 유닛을 클릭하세요!</span>
         <div class="equip-banner-actions">
           <button type="button" class="banner-btn" id="btn-equip-cancel">카드 다시 보기</button>
           <button type="button" class="banner-btn skip hidden" id="btn-equip-skip">건너뛰고 다음 웨이브</button>
@@ -73,7 +79,7 @@
         <div class="augment-modal">
           <h2 class="wave-clear-title" id="wave-clear-title">WAVE 1 CLEAR!</h2>
           <p class="wave-clear-reward" id="wave-clear-reward">기본 보상 +100 G</p>
-          <p class="augment-guide">증강 1개를 선택한 뒤, 보드 위 원하는 아군 유닛을 클릭해 장착하세요.</p>
+          <p class="augment-guide">증강 1개를 선택한 뒤, 보드 위 원하는 공격 유닛을 클릭해 장착하세요.</p>
           <div class="augment-cards" id="augment-cards"></div>
           <div class="augment-footer">
             <button type="button" class="reroll-btn" id="btn-reroll">리롤 (30 G)</button>
@@ -81,13 +87,26 @@
         </div>
       </div>
 
-      <!-- 게임 오버 오버레이 -->
+      <!-- 게임 오버 결과 정산 모달 -->
       <div class="gameover-overlay hidden" id="gameover-overlay">
         <div class="gameover-modal">
           <h1 class="gameover-title">GAME OVER</h1>
-          <p class="gameover-sub" id="gameover-reason">트랙 적 수 50마리 초과!</p>
-          <p class="gameover-stats" id="gameover-stats">도달 WAVE 1</p>
-          <button type="button" class="restart-btn" id="btn-restart">다시 시작 (Restart)</button>
+          <p class="gameover-sub" id="gameover-reason">트랙 적 수 한도 초과! (51 / 50)</p>
+          <div class="gameover-summary">
+            <div class="summary-row">
+              <span class="summary-label">최종 도달 웨이브</span>
+              <span class="summary-val" id="stat-wave">WAVE 1</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-label">총 처치 수</span>
+              <span class="summary-val" id="stat-kills">0 마리</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-label">피버 뿅망치 누적 타격</span>
+              <span class="summary-val" id="stat-hammers">0 회</span>
+            </div>
+          </div>
+          <button type="button" class="restart-btn" id="btn-restart">다시 도전하기</button>
         </div>
       </div>
     </main>

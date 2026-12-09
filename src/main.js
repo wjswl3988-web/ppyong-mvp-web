@@ -12,7 +12,10 @@ const ui = {
   feverValue: document.getElementById('fever-value'),
   feverFill: document.getElementById('fever-fill'),
   pausedBadge: document.getElementById('paused-badge'),
+  bossBanner: document.getElementById('boss-banner'),
   unitInfoBar: document.getElementById('unit-info-bar'),
+  unitInfoText: document.getElementById('unit-info-text'),
+  btnSellUnit: document.getElementById('btn-sell-unit'),
   equipBanner: document.getElementById('equip-banner'),
   equipBannerText: document.getElementById('equip-banner-text'),
   btnEquipCancel: document.getElementById('btn-equip-cancel'),
@@ -30,7 +33,9 @@ const ui = {
   btnTogglePause: document.getElementById('btn-toggle-pause'),
   gameoverOverlay: document.getElementById('gameover-overlay'),
   gameoverReason: document.getElementById('gameover-reason'),
-  gameoverStats: document.getElementById('gameover-stats'),
+  statWave: document.getElementById('stat-wave'),
+  statKills: document.getElementById('stat-kills'),
+  statHammers: document.getElementById('stat-hammers'),
   btnRestart: document.getElementById('btn-restart'),
 };
 

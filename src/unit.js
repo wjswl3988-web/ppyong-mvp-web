@@ -1,15 +1,13 @@
 /**
- * Unit & UnitManager — 내부 슬롯 배치 아군 유닛, 개별 증강(최대 3개) 및 6종 증강 전투 로직 모듈
+ * Unit & UnitManager — 딜러(파란 사각형, 70%) & 버프 서포터(초록 원형, 30%) + 상하좌우 인접 버프 시너지 모듈
  *
- * 지원 증강 6종:
- * - split3: 투사체(또는 레이저) 3갈래 부채꼴 발사
- * - explosive: 명중 시 광역 폭발 스플래시 데미지
- * - rapid: 공격 속도 2배
- * - laser: 사거리 끝까지 관통하는 굵은 레이저 빔
- * - quake: 주인공 뿅망치 내려찍기 시 이 유닛 주변 추가 충격파 & 넉백
- * - execute: 체력 40% 이하 적에게 3배 치명타 데미지
+ * Stage 3 규칙:
+ * - 소환 시 70% 공격 유닛(dealer) / 30% 버프 서포터(buffer)
+ * - 버프 서포터는 직접 공격하지 않고 상하좌우 인접 4칸 아군 유닛의 공격 속도 & 넉백 위력을 각각 +35%씩 중첩 증폭
+ * - 유닛 클릭 후 판매 시 소환 비용의 50%(25 G) 환급
  */
 export const MAX_UNIT_AUGMENTS = 3;
+export const BUFFER_BONUS_PER_ADJACENT = 0.35;
 
 function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
   const vx = x2 - x1;
@@ -27,16 +25,20 @@ function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
 }
 
 export class Unit {
-  constructor(id, { slotId, fireInterval = 0.6, damage = 35 } = {}) {
+  constructor(id, { slotId, role = 'dealer', fireInterval = 0.6, damage = 35 } = {}) {
     this.id = id;
     this.slotId = slotId;
+    this.role = role; // 'dealer' | 'buffer'
     this.fireInterval = fireInterval;
     this.damage = damage;
 
     this.isOverdrive = false;
     this.overdriveSpeedMultiplier = 1.5;
 
-    // 개별 장착 증강 ID 목록 (최대 3개)
+    // 인접 버프 서포터 개수 (상하좌우 4칸)
+    this.adjacentBufferCount = 0;
+
+    // 개별 장착 증강 ID 목록 (공격 유닛 전용, 최대 3개)
     this.augments = [];
 
     this.fireCooldown = 0;
@@ -44,12 +46,24 @@ export class Unit {
     this.recoil = 0;
   }
 
+  get isBuffer() {
+    return this.role === 'buffer';
+  }
+
+  get isDealer() {
+    return this.role === 'dealer';
+  }
+
   get canEquipAugment() {
-    return this.augments.length < MAX_UNIT_AUGMENTS;
+    return this.isDealer && this.augments.length < MAX_UNIT_AUGMENTS;
   }
 
   get isAce() {
-    return this.augments.length >= MAX_UNIT_AUGMENTS;
+    return this.isDealer && this.augments.length >= MAX_UNIT_AUGMENTS;
+  }
+
+  get buffMultiplier() {
+    return 1 + this.adjacentBufferCount * BUFFER_BONUS_PER_ADJACENT;
   }
 
   countAugment(augId) {
@@ -72,9 +86,10 @@ export class Unit {
 
   get currentFireInterval() {
     const rapidStacks = this.countAugment('rapid');
-    const rapidMult = Math.pow(2, rapidStacks); // 초고속 연사: 1개당 공속 2배
+    const rapidMult = Math.pow(2, rapidStacks);
     const odMult = this.isOverdrive ? this.overdriveSpeedMultiplier : 1;
-    return Math.max(0.08, this.fireInterval / (rapidMult * odMult));
+    const bufferSpeedMult = this.buffMultiplier; // 인접 버퍼당 공속 +35% 중첩
+    return Math.max(0.06, this.fireInterval / (rapidMult * odMult * bufferSpeedMult));
   }
 
   findTarget(slot, range, enemies, track) {
@@ -99,9 +114,6 @@ export class Unit {
     return bestTarget;
   }
 
-  /**
-   * [처형자의 일격] 40% 이하 체력 적에게 3배 치명타 계산
-   */
   computeDamageFor(enemy, baseDamage) {
     if (this.hasAugment('execute') && enemy.hp / enemy.maxHp <= 0.4) {
       return { amount: baseDamage * 3, isExecute: true };
@@ -125,7 +137,6 @@ export class Unit {
       ? [this.aimAngle - 0.28, this.aimAngle, this.aimAngle + 0.28]
       : [this.aimAngle];
 
-    // 1. [관통 레이저] 장착 시: 사거리 끝까지 직선 빔으로 경로상 모든 적 동시 타격
     if (hasLaser) {
       const beamLength = range * 1.12;
       for (const ang of angles) {
@@ -153,7 +164,6 @@ export class Unit {
             }
             if (killed && onEnemyKilled) onEnemyKilled(e);
 
-            // [관통 레이저] + [광역 폭발탄] 시너지
             if (hasExplosive) {
               this._triggerSplash(pt.x, pt.y, e, enemies, track, effects, onEnemyKilled);
             }
@@ -163,7 +173,6 @@ export class Unit {
       return;
     }
 
-    // 2. 일반 투사체 / [투사체 3갈래 분열]
     const speed = overdrive ? 700 : 560;
     const radius = isPerfectShot ? 8 : (overdrive ? 6.8 : 5);
 
@@ -209,6 +218,9 @@ export class Unit {
   }
 
   update(dt, slot, range, enemies, track, projectileManager, rhythm, effects, onEnemyKilled) {
+    // 버프 서포터는 직접 공격하지 않음
+    if (this.isBuffer) return;
+
     if (this.recoil > 0) {
       this.recoil = Math.max(0, this.recoil - dt * 7);
     }
@@ -230,11 +242,13 @@ export class Unit {
 export class UnitManager {
   constructor() {
     this.units = [];
+    this.buffLinks = []; // [{ fromSlot, toSlot }] 렌더링용 초록 연결선
     this._nextId = 1;
   }
 
   reset(track) {
     this.units = [];
+    this.buffLinks = [];
     this._nextId = 1;
     if (track) {
       for (const slot of track.slots) {
@@ -243,17 +257,83 @@ export class UnitManager {
     }
   }
 
-  placeUnit(slot, isOverdriveActive = false) {
+  /**
+   * 70% 공격 유닛(dealer) / 30% 버프 서포터(buffer) 확률 소환
+   */
+  placeRandomUnit(slot, track, { isOverdriveActive = false, forceRole = null } = {}) {
     if (!slot || slot.unit) return null;
+    const role = forceRole ?? (Math.random() < 0.7 ? 'dealer' : 'buffer');
     const unit = new Unit(this._nextId++, {
       slotId: slot.id,
+      role,
       fireInterval: 0.6,
       damage: 35,
     });
     unit.isOverdrive = isOverdriveActive;
     slot.unit = unit;
     this.units.push(unit);
+    this.recomputeAdjacencyBuffs(track);
     return unit;
+  }
+
+  /**
+   * 선택된 슬롯의 유닛 판매/제거
+   */
+  removeUnit(slot, track) {
+    if (!slot || !slot.unit) return null;
+    const removed = slot.unit;
+    slot.unit = null;
+    this.units = this.units.filter((u) => u !== removed);
+    this.recomputeAdjacencyBuffs(track);
+    return removed;
+  }
+
+  /**
+   * 상하좌우 인접 4칸 버프 서포터 수 계산 및 연결선 갱신
+   */
+  recomputeAdjacencyBuffs(track) {
+    this.buffLinks = [];
+    if (!track) return;
+
+    for (const u of this.units) {
+      u.adjacentBufferCount = 0;
+    }
+
+    const slotByRC = new Map();
+    for (const s of track.slots) {
+      slotByRC.set(`${s.row},${s.col}`, s);
+    }
+
+    const dirs = [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ];
+
+    for (const slot of track.slots) {
+      if (!slot.unit || !slot.unit.isBuffer) continue;
+
+      for (const [dr, dc] of dirs) {
+        const nb = slotByRC.get(`${slot.row + dr},${slot.col + dc}`);
+        if (nb && nb.unit && nb.unit.isDealer) {
+          nb.unit.adjacentBufferCount += 1;
+          this.buffLinks.push({ fromSlot: slot, toSlot: nb });
+        }
+      }
+    }
+  }
+
+  /**
+   * 배치된 버프 서포터가 인접 딜러에게 부여 중인 총 넉백 보너스 배율 (주인공 뿅망치에도 시너지 연동 가능)
+   */
+  getActiveBufferCountForSlot(slot, track) {
+    if (!slot || !track) return 0;
+    let count = 0;
+    for (const link of this.buffLinks) {
+      if (link.fromSlot.id === slot.id) count++;
+    }
+    return count;
   }
 
   setOverdriveAll(active) {
@@ -267,16 +347,17 @@ export class UnitManager {
   }
 
   /**
-   * [뿅망치 지진파] 증강을 가진 모든 유닛 주변에서 추가 충격파 + 넉백 발동
+   * [뿅망치 지진파] 증강을 가진 딜러 유닛들의 추가 충격파 + 인접 버프 서포터 넉백 위력(+35%/기) 반영
    */
   triggerHammerQuakes({ track, enemies, effects, isPerfect, onEnemyKilled }) {
     const quakeRadius = isPerfect ? 145 : 118;
     const radiusSq = quakeRadius * quakeRadius;
-    const knockbackDist = isPerfect ? 95 : 58;
+    const baseKnockback = isPerfect ? 95 : 58;
     const quakeDamage = isPerfect ? 32 : 20;
 
     for (let i = 0; i < this.units.length; i++) {
       const unit = this.units[i];
+      if (!unit.isDealer) continue;
       const stacks = unit.countAugment('quake');
       if (stacks <= 0) continue;
 
@@ -286,6 +367,8 @@ export class UnitManager {
       if (effects) {
         effects.spawnUnitQuake(slot.cx, slot.cy, quakeRadius);
       }
+
+      const knockbackDist = Math.round(baseKnockback * stacks * unit.buffMultiplier);
 
       for (let j = 0; j < enemies.length; j++) {
         const e = enemies[j];
@@ -302,7 +385,7 @@ export class UnitManager {
           if (killed) {
             if (onEnemyKilled) onEnemyKilled(e);
           } else {
-            e.applyKnockback(knockbackDist * stacks);
+            e.applyKnockback(knockbackDist, { isPerfectHammer: false });
           }
         }
       }
