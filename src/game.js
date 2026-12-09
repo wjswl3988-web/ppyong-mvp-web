@@ -1,40 +1,95 @@
 import { LoopTrack } from './track.js';
 import { EnemyManager } from './enemy.js';
+import { UnitManager } from './unit.js';
+import { ProjectileManager } from './projectile.js';
 import { Renderer } from './renderer.js';
 
 /**
- * Game — Quest 1-1 메인 게임 루프, 상태, UI 바인딩 컨트롤러
+ * Game — Quest 1-2 메인 게임 루프, 슬롯 배치/선택, 자동 사격, UI 바인딩 컨트롤러
  */
 export class Game {
   constructor({ canvas, ui }) {
     this.ENEMY_LIMIT = 50;
     this.SPAWN_INTERVAL = 0.8;
 
+    this.canvas = canvas;
     this.ui = ui;
+
     this.track = new LoopTrack();
     this.enemyManager = new EnemyManager({
       spawnInterval: this.SPAWN_INTERVAL,
       baseSpeed: 120,
+      baseMaxHp: 100,
+      hpScalePerSecond: 0.015,
     });
+    this.unitManager = new UnitManager();
+    this.projectileManager = new ProjectileManager();
     this.renderer = new Renderer(canvas);
 
     this.state = 'running'; // 'running' | 'paused' | 'gameover'
     this.survivalTime = 0;
+    this.hoveredSlotId = null;
+    this.selectedSlotId = null;
+
     this._lastTimestamp = 0;
     this._rafId = null;
 
     this._bindEvents();
   }
 
+  _getCanvasPoint(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    return {
+      x: clientX - rect.left,
+      y: clientY - rect.top,
+    };
+  }
+
   _bindEvents() {
+    // 슬롯 호버 (사거리 미리보기)
+    this.canvas.addEventListener('mousemove', (e) => {
+      const pt = this._getCanvasPoint(e.clientX, e.clientY);
+      const slot = this.track.getSlotAtPoint(pt.x, pt.y);
+      this.hoveredSlotId = slot ? slot.id : null;
+      this.canvas.style.cursor = slot ? 'pointer' : 'default';
+    });
+
+    this.canvas.addEventListener('mouseleave', () => {
+      this.hoveredSlotId = null;
+      this.canvas.style.cursor = 'default';
+    });
+
+    // 슬롯 클릭 (빈 슬롯 -> 유닛 배치 / 배치된 슬롯 -> 사거리 선택 토글)
+    this.canvas.addEventListener('click', (e) => {
+      if (this.state === 'gameover') return;
+      const pt = this._getCanvasPoint(e.clientX, e.clientY);
+      const slot = this.track.getSlotAtPoint(pt.x, pt.y);
+
+      if (!slot) {
+        this.selectedSlotId = null;
+        return;
+      }
+
+      if (!slot.unit) {
+        this.unitManager.placeUnit(slot);
+        this.selectedSlotId = slot.id;
+      } else {
+        this.selectedSlotId = this.selectedSlotId === slot.id ? null : slot.id;
+      }
+
+      this._renderFrame();
+    });
+
+    // 디버그: +10마리 즉시 소환
     this.ui.btnSpawn10.addEventListener('click', () => {
       if (this.state === 'gameover') return;
-      this.enemyManager.spawnBurst(this.track, 10);
+      this.enemyManager.spawnBurst(this.track, 10, this.survivalTime);
       this._checkGameOver();
       this._syncHud();
       this._renderFrame();
     });
 
+    // 디버그: 일시정지 / 재개
     this.ui.btnTogglePause.addEventListener('click', () => {
       if (this.state === 'gameover') return;
       if (this.state === 'running') {
@@ -46,6 +101,7 @@ export class Game {
       this._syncHud();
     });
 
+    // 게임 오버 재시작
     this.ui.btnRestart.addEventListener('click', () => {
       this.restart();
     });
@@ -66,7 +122,11 @@ export class Game {
 
       if (this.state === 'running') {
         this.survivalTime += dt;
-        this.enemyManager.update(dt, this.track);
+        this.enemyManager.update(dt, this.track, this.survivalTime);
+        this.unitManager.update(dt, this.track, this.enemyManager.enemies, this.projectileManager);
+        this.projectileManager.update(dt, this.track);
+        this.enemyManager.removeDeadEnemies();
+
         this._checkGameOver();
         this._syncHud();
       }
@@ -79,12 +139,15 @@ export class Game {
 
   restart() {
     this.enemyManager.reset();
+    this.unitManager.reset(this.track);
+    this.projectileManager.reset();
     this.survivalTime = 0;
+    this.hoveredSlotId = null;
+    this.selectedSlotId = null;
     this.state = 'running';
     this._lastTimestamp = performance.now();
 
-    // 시작 직후 트랙이 비어 보이지 않도록 첫 1마리 즉시 스폰
-    this.enemyManager.spawnOne(this.track, 0);
+    this.enemyManager.spawnOne(this.track, 0, 0);
     this._syncHud();
     this._renderFrame();
   }
@@ -131,9 +194,16 @@ export class Game {
   }
 
   _renderFrame() {
-    this.renderer.render(this.track, this.enemyManager.enemies, {
-      elapsedTime: this.survivalTime,
-      enemyLimit: this.ENEMY_LIMIT,
-    });
+    this.renderer.render(
+      this.track,
+      this.enemyManager.enemies,
+      this.projectileManager.projectiles,
+      {
+        elapsedTime: this.survivalTime,
+        enemyLimit: this.ENEMY_LIMIT,
+        hoveredSlotId: this.hoveredSlotId,
+        selectedSlotId: this.selectedSlotId,
+      },
+    );
   }
 }

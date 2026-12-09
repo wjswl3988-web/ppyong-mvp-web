@@ -4,7 +4,7 @@
  * 설계 포인트:
  * - 트랙 전체 둘레 길이(totalLength)를 1차원 거리(distance)로 매개변수화
  * - getPointAtDistance(distance)는 양수/음수(넉백 포함) 모두 자동 순환 처리
- * - 내부 배치 슬롯(8칸: 4x2)은 추후 유닛 배치/드래그 스왑/증강 장착에 바로 연결 가능
+ * - 내부 배치 슬롯(8칸: 4x2 / 세로 2x4) 클릭·호버 히트 테스트 제공
  */
 export class LoopTrack {
   constructor() {
@@ -37,12 +37,10 @@ export class LoopTrack {
     const availH = Math.max(220, canvasHeight - padYTop - padYBottom);
 
     if (isPortrait) {
-      // 모바일 세로 화면: 세로형 둥근 직사각형 + 2x4 슬롯
       this.width = Math.min(availW, 440);
       this.height = Math.min(availH, this.width * 1.38);
       if (this.height < 280) this.height = Math.min(availH, 320);
     } else {
-      // 데스크톱/가로 화면: 운빨존많겜 스타일 가로형 둥근 직사각형 + 4x2 슬롯
       const aspect = 1.52;
       let w = Math.min(availW, 740);
       let h = w / aspect;
@@ -67,6 +65,13 @@ export class LoopTrack {
     this.totalLength = 2 * this.topStraight + 2 * this.sideStraight + 4 * this.arcLength;
 
     this._buildInnerSlots(isPortrait);
+  }
+
+  /**
+   * 트랙 크기에 비례한 넉넉한 기본 유닛 공격 사거리 반환
+   */
+  getDefaultUnitRange() {
+    return Math.round(Math.max(this.width, this.height) * 0.43);
   }
 
   /**
@@ -117,6 +122,26 @@ export class LoopTrack {
   }
 
   /**
+   * 캔버스 좌표(x, y)에 해당하는 슬롯 반환 (없으면 null)
+   */
+  getSlotAtPoint(x, y) {
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i];
+      if (x >= s.x && x <= s.x + s.size && y >= s.y && y <= s.y + s.size) {
+        return s;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 슬롯 ID로 슬롯 조회
+   */
+  getSlotById(slotId) {
+    return this.slots[slotId] ?? null;
+  }
+
+  /**
    * 1차원 거리 값을 [0, totalLength) 범위로 정규화 (음수 넉백 포함)
    */
   normalizeDistance(distance) {
@@ -126,7 +151,6 @@ export class LoopTrack {
 
   /**
    * 거리(distance)를 받아 시계 방향 트랙 위의 (x, y) 좌표와 진행 각도(angle) 반환
-   * distance = 0 지점은 좌측 상단 직선 시작점(스폰 포인트)
    */
   getPointAtDistance(distance) {
     let d = this.normalizeDistance(distance);
@@ -137,13 +161,11 @@ export class LoopTrack {
     const bottom = this.cy + this.height * 0.5;
     const r = this.cornerRadius;
 
-    // 1. 상단 직선 (좌 -> 우)
     if (d <= this.topStraight) {
       return { x: left + r + d, y: top, angle: 0 };
     }
     d -= this.topStraight;
 
-    // 2. 우상단 코너 (시계 방향: -90도 -> 0도)
     if (d <= this.arcLength) {
       const t = d / this.arcLength;
       const theta = -Math.PI * 0.5 + t * Math.PI * 0.5;
@@ -155,13 +177,11 @@ export class LoopTrack {
     }
     d -= this.arcLength;
 
-    // 3. 우측 직선 (상 -> 하)
     if (d <= this.sideStraight) {
       return { x: right, y: top + r + d, angle: Math.PI * 0.5 };
     }
     d -= this.sideStraight;
 
-    // 4. 우하단 코너 (0도 -> 90도)
     if (d <= this.arcLength) {
       const t = d / this.arcLength;
       const theta = t * Math.PI * 0.5;
@@ -173,13 +193,11 @@ export class LoopTrack {
     }
     d -= this.arcLength;
 
-    // 5. 하단 직선 (우 -> 좌)
     if (d <= this.topStraight) {
       return { x: right - r - d, y: bottom, angle: Math.PI };
     }
     d -= this.topStraight;
 
-    // 6. 좌하단 코너 (90도 -> 180도)
     if (d <= this.arcLength) {
       const t = d / this.arcLength;
       const theta = Math.PI * 0.5 + t * Math.PI * 0.5;
@@ -191,13 +209,11 @@ export class LoopTrack {
     }
     d -= this.arcLength;
 
-    // 7. 좌측 직선 (하 -> 상)
     if (d <= this.sideStraight) {
       return { x: left, y: bottom - r - d, angle: -Math.PI * 0.5 };
     }
     d -= this.sideStraight;
 
-    // 8. 좌상단 코너 (180도 -> 270도)
     const t = Math.min(1, d / this.arcLength);
     const theta = Math.PI + t * Math.PI * 0.5;
     return {
