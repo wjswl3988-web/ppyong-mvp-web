@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Quest 1-1 · 순환 트랙 &amp; 몹 스폰 프로토타입</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 상단 HUD -->
+    <header class="top-hud">
+      <div class="hud-card" id="enemy-count-card">
+        <span class="hud-label">현재 적 수</span>
+        <span class="hud-value" id="enemy-count-value">0 / 50</span>
+      </div>
+      <div class="hud-card">
+        <span class="hud-label">생존 시간</span>
+        <span class="hud-value" id="survival-time-value">00:00.0</span>
+      </div>
+    </header>
+
+    <!-- 메인 캔버스 스테이지 -->
+    <main class="stage-wrap">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- 일시정지 배지 -->
+      <div class="paused-badge hidden" id="paused-badge">PAUSED</div>
+
+      <!-- 디버그 테스트 버튼 (화면 구석) -->
+      <div class="debug-panel">
+        <button type="button" class="debug-btn accent" id="btn-spawn-10">+10마리 즉시 소환</button>
+        <button type="button" class="debug-btn" id="btn-toggle-pause">일시정지</button>
+      </div>
+
+      <!-- 게임 오버 오버레이 -->
+      <div class="gameover-overlay hidden" id="gameover-overlay">
+        <div class="gameover-modal">
+          <h1 class="gameover-title">GAME OVER</h1>
+          <p class="gameover-sub" id="gameover-reason">트랙 적 수 50마리 초과!</p>
+          <p class="gameover-stats" id="gameover-stats">생존 시간 00:00.0</p>
+          <button type="button" class="restart-btn" id="btn-restart">다시 시작 (Restart)</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

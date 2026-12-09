@@ -1,0 +1,278 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #141724;
+  color: #f3f5fc;
+  font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  user-select: none;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+}
+
+/* 상단 HUD */
+.top-hud {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  background: #1c2135;
+  border-bottom: 2px solid #2c3352;
+  z-index: 10;
+  flex-shrink: 0;
+}
+
+.hud-card {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  background: #242b44;
+  border: 1.5px solid #353f63;
+  min-width: 180px;
+  justify-content: center;
+}
+
+.hud-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #9ba6cc;
+  letter-spacing: -0.02em;
+}
+
+.hud-value {
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+
+.hud-card.warn {
+  border-color: #f59e0b;
+  background: #332919;
+}
+
+.hud-card.warn .hud-value {
+  color: #fbbf24;
+}
+
+.hud-card.danger {
+  border-color: #ef4444;
+  background: #3a1d24;
+}
+
+.hud-card.danger .hud-value {
+  color: #f87171;
+}
+
+/* 캔버스 스테이지 */
+.stage-wrap {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 일시정지 배지 */
+.paused-badge {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1.5px solid #f59e0b;
+  color: #fcd34d;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  pointer-events: none;
+  z-index: 15;
+}
+
+/* 디버그 버튼 패널 (우측 하단) */
+.debug-panel {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 8px;
+  z-index: 20;
+}
+
+.debug-btn {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #424f7a;
+  background: rgba(28, 33, 53, 0.92);
+  color: #e6ebfa;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+  backdrop-filter: blur(6px);
+}
+
+.debug-btn:hover:not(:disabled) {
+  background: #2e3759;
+  border-color: #6b7ec0;
+}
+
+.debug-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.debug-btn.accent {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.2);
+  color: #fecaca;
+}
+
+.debug-btn.accent:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.35);
+}
+
+.debug-btn.active {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.24);
+  color: #fde68a;
+}
+
+.debug-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 게임 오버 오버레이 */
+.gameover-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 12, 20, 0.76);
+  backdrop-filter: blur(4px);
+  z-index: 30;
+}
+
+.gameover-modal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 40px;
+  border-radius: 18px;
+  background: #1d2236;
+  border: 2px solid #ef4444;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+
+.gameover-title {
+  font-size: 40px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #f87171;
+}
+
+.gameover-sub {
+  font-size: 15px;
+  color: #cbd5f5;
+  font-weight: 600;
+}
+
+.gameover-stats {
+  font-size: 14px;
+  color: #94a3c7;
+  margin-bottom: 6px;
+}
+
+.restart-btn {
+  padding: 12px 28px;
+  border: none;
+  border-radius: 12px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.15s ease;
+}
+
+.restart-btn:hover {
+  background: #dc2626;
+}
+
+.restart-btn:active {
+  transform: scale(0.96);
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* 모바일 반응형 */
+@media (max-width: 600px) {
+  .top-hud {
+    gap: 8px;
+    padding: 10px 10px;
+  }
+
+  .hud-card {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .hud-label {
+    font-size: 12px;
+  }
+
+  .hud-value {
+    font-size: 18px;
+  }
+
+  .debug-panel {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    justify-content: flex-end;
+  }
+
+  .debug-btn {
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+
+  .gameover-modal {
+    width: calc(100% - 40px);
+    padding: 28px 20px;
+  }
+
+  .gameover-title {
+    font-size: 32px;
+  }
+}
