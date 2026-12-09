@@ -1,8 +1,9 @@
 /**
- * Projectile & ProjectileManager — 아군 유닛 자동 사격 및 오버드라이브 투사체 모듈
+ * Projectile & ProjectileManager — 아군 유닛 투사체 및 오버드라이브 넉백 명중 처리 모듈
  *
- * Quest 1-3 업데이트:
- * - isOverdriveShot 플래그 추가 (Quest 1-4에서 명중 시 넉백 분기에 바로 사용)
+ * Quest 1-4 업데이트:
+ * - isOverdriveShot = true 탄환 명중 시 enemy.applyKnockback(knockbackAmount) 호출
+ * - 타격감 연출(effects.spawnKnockbackImpact) 즉시 트리거
  */
 export class Projectile {
   constructor({
@@ -13,6 +14,9 @@ export class Projectile {
     speed = 560,
     radius = 5,
     isOverdriveShot = false,
+    isPerfectShot = false,
+    knockbackAmount = 0,
+    comboAtFire = 0,
   }) {
     this.x = x;
     this.y = y;
@@ -21,13 +25,16 @@ export class Projectile {
     this.speed = speed;
     this.radius = radius;
     this.isOverdriveShot = isOverdriveShot;
+    this.isPerfectShot = isPerfectShot;
+    this.knockbackAmount = knockbackAmount;
+    this.comboAtFire = comboAtFire;
     this.alive = true;
 
     this.lastTargetX = x;
     this.lastTargetY = y;
   }
 
-  update(dt, track) {
+  update(dt, track, effects) {
     if (!this.alive) return;
 
     if (this.target && !this.target.isDead) {
@@ -44,8 +51,18 @@ export class Projectile {
 
     if (dist <= step + hitRadius * 0.5) {
       if (this.target && !this.target.isDead) {
-        this.target.takeDamage(this.damage);
-        // Quest 1-4 확장 지점: if (this.isOverdriveShot) this.target.applyKnockback(...)
+        const killed = this.target.takeDamage(this.damage);
+        if (this.isOverdriveShot) {
+          if (!killed && this.knockbackAmount > 0) {
+            this.target.applyKnockback(this.knockbackAmount);
+          }
+          if (effects) {
+            effects.spawnKnockbackImpact(this.lastTargetX, this.lastTargetY, {
+              isPerfect: this.isPerfectShot,
+              combo: this.comboAtFire,
+            });
+          }
+        }
       }
       this.alive = false;
       return;
@@ -71,9 +88,9 @@ export class ProjectileManager {
     return proj;
   }
 
-  update(dt, track) {
+  update(dt, track, effects) {
     for (let i = 0; i < this.projectiles.length; i++) {
-      this.projectiles[i].update(dt, track);
+      this.projectiles[i].update(dt, track, effects);
     }
     if (this.projectiles.length > 0) {
       this.projectiles = this.projectiles.filter((p) => p.alive);

@@ -1,10 +1,10 @@
 /**
  * Renderer — 순수 도형(원, 사각형, 선) 기반 2D 캔버스 렌더러
  *
- * Quest 1-3 업데이트:
- * - 120 BPM 트랙 테두리 미세 펄스 (오버드라이브 시 시안/금색 강조)
- * - 그리드 하단 중앙 120 BPM 수렴형 비트 바 + 오버드라이브 남은 시간 게이지 + PERFECT/GOOD/MISS 팝업
- * - 오버드라이브 유닛 빛나는 하늘색/금색 테두리 박동 + 네온 시안 대형 탄환
+ * Quest 1-4 업데이트:
+ * - Screen Shake 카메라 오프셋 적용
+ * - RHYTHM COMBO 배지(비트 바 우측) 표시
+ * - 넉백 중인 적 잔상(Afterimage) + 충격파 링(Shockwaves) + 타격 파편(Particles) 렌더링
  */
 export class Renderer {
   constructor(canvas) {
@@ -24,9 +24,14 @@ export class Renderer {
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 
-  render(track, enemies, projectiles, rhythm, { elapsedTime, enemyLimit, hoveredSlotId, selectedSlotId }) {
+  render(track, enemies, projectiles, rhythm, effects, { elapsedTime, enemyLimit, hoveredSlotId, selectedSlotId }) {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
+
+    const shake = effects.getShakeOffset();
+
+    ctx.save();
+    ctx.translate(shake.x, shake.y);
 
     this._drawBackgroundGrid(ctx);
     this._drawTrack(ctx, track, rhythm);
@@ -35,13 +40,17 @@ export class Renderer {
     this._drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId);
     this._drawRhythmBar(ctx, track, rhythm);
     this._drawSpawnPoint(ctx, track, elapsedTime);
+    this._drawShockwaves(ctx, effects.shockwaves);
     this._drawEnemies(ctx, track, enemies, enemyLimit);
     this._drawProjectiles(ctx, projectiles);
+    this._drawParticles(ctx, effects.particles);
+
+    ctx.restore();
   }
 
   _drawBackgroundGrid(ctx) {
     ctx.fillStyle = '#141724';
-    ctx.fillRect(0, 0, this.width, this.height);
+    ctx.fillRect(-16, -16, this.width + 32, this.height + 32);
 
     const step = 32;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
@@ -62,10 +71,13 @@ export class Renderer {
     ctx.save();
     const pulse = rhythm.beatPulse;
     const overdrive = rhythm.isOverdrive;
+    const isPerfect = rhythm.isPerfectOverdrive;
 
-    // 120 BPM 박자마다 미세하게 펄스하는 외곽 테두리
     track.tracePath(ctx);
-    if (overdrive) {
+    if (isPerfect) {
+      ctx.strokeStyle = `rgba(250, 204, 21, ${0.48 + pulse * 0.45})`;
+      ctx.lineWidth = track.laneWidth + 10 + pulse * 4;
+    } else if (overdrive) {
       ctx.strokeStyle = `rgba(56, 189, 248, ${0.45 + pulse * 0.45})`;
       ctx.lineWidth = track.laneWidth + 9 + pulse * 4;
     } else {
@@ -75,13 +87,11 @@ export class Renderer {
     ctx.lineJoin = 'round';
     ctx.stroke();
 
-    // 트랙 도로 본체
     track.tracePath(ctx);
     ctx.strokeStyle = '#20263d';
     ctx.lineWidth = track.laneWidth;
     ctx.stroke();
 
-    // 트랙 중앙 점선 가이드라인
     track.tracePath(ctx);
     ctx.setLineDash([10, 12]);
     ctx.strokeStyle = overdrive
@@ -161,9 +171,10 @@ export class Renderer {
   _drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId) {
     ctx.save();
     const pulse = rhythm.beatPulse;
+    const isPerfect = rhythm.isPerfectOverdrive;
 
     for (const slot of track.slots) {
-      const r = Math.min(8, slot.size * 0.16);
+      const r = Math.min(9, slot.size * 0.15);
       const { x, y, size, unit } = slot;
       const isHovered = slot.id === hoveredSlotId;
       const isSelected = slot.id === selectedSlotId;
@@ -182,7 +193,9 @@ export class Renderer {
       if (unit) {
         ctx.setLineDash([]);
         ctx.strokeStyle = unit.isOverdrive
-          ? `rgba(56, 189, 248, ${0.55 + pulse * 0.45})`
+          ? (isPerfect
+              ? `rgba(250, 204, 21, ${0.6 + pulse * 0.4})`
+              : `rgba(56, 189, 248, ${0.55 + pulse * 0.45})`)
           : (isSelected ? '#60a5fa' : '#4a6096');
         ctx.lineWidth = isSelected ? 2.5 : 1.75;
       } else {
@@ -193,17 +206,16 @@ export class Renderer {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // 슬롯 번호 (작은 화면에서는 간결하게)
       if (size >= 34) {
         ctx.fillStyle = 'rgba(155, 168, 214, 0.5)';
-        ctx.font = `600 ${size < 46 ? 9 : 10}px sans-serif`;
+        ctx.font = `600 ${size < 48 ? 9 : 10}px sans-serif`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
         ctx.fillText(`S${slot.id + 1}`, x + 5, y + 4);
       }
 
       if (!unit) {
-        const cross = Math.min(7, size * 0.15);
+        const cross = Math.min(8, size * 0.15);
         ctx.strokeStyle = isHovered ? 'rgba(125, 211, 252, 0.75)' : 'rgba(130, 148, 206, 0.32)';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -221,10 +233,9 @@ export class Renderer {
         ctx.save();
         ctx.translate(slot.cx, slot.cy);
 
-        // 오버드라이브 박동 오라 (밝은 하늘색/금색)
         if (unit.isOverdrive) {
           ctx.save();
-          ctx.shadowColor = '#38bdf8';
+          ctx.shadowColor = isPerfect ? '#fde047' : '#38bdf8';
           ctx.shadowBlur = 10 + pulse * 10;
           ctx.beginPath();
           ctx.roundRect(
@@ -234,13 +245,12 @@ export class Renderer {
             uSize + 6,
             7,
           );
-          ctx.strokeStyle = pulse > 0.45 ? '#fde047' : '#38bdf8';
+          ctx.strokeStyle = isPerfect ? '#fde047' : (pulse > 0.45 ? '#fde047' : '#38bdf8');
           ctx.lineWidth = 2.5;
           ctx.stroke();
           ctx.restore();
         }
 
-        // 유닛 본체 (파란색 정사각형)
         ctx.beginPath();
         ctx.roundRect(-uSize * 0.5, -uSize * 0.5, uSize, uSize, 5);
         ctx.fillStyle = unit.isOverdrive ? '#0ea5e9' : '#3b82f6';
@@ -249,7 +259,6 @@ export class Renderer {
         ctx.strokeStyle = unit.isOverdrive ? '#fef08a' : '#172554';
         ctx.stroke();
 
-        // 조준 방향 표시선
         ctx.rotate(unit.aimAngle);
         ctx.fillStyle = unit.isOverdrive ? '#67e8f9' : '#fde047';
         ctx.fillRect(uSize * 0.18, -2.5, uSize * 0.38, 5);
@@ -262,12 +271,12 @@ export class Renderer {
   }
 
   /**
-   * 그리드 아래쪽 중앙 120 BPM 리듬 비트 바 + 오버드라이브 게이지 + 판정 팝업
+   * 그리드 아래쪽 중앙 120 BPM 비트 바 + 오버드라이브 게이지 + RHYTHM COMBO 표시 + 판정 팝업
    */
   _drawRhythmBar(ctx, track, rhythm) {
     const grid = track.gridBounds;
-    const barW = Math.min(grid.width, 320);
-    const barH = 18;
+    const barW = Math.min(grid.width * 0.72, 300);
+    const barH = 16;
     const cx = track.cx;
     const trackInnerBottom = track.cy + track.height * 0.5 - track.laneWidth * 0.5;
     const gridBottom = grid.y + grid.height;
@@ -280,21 +289,23 @@ export class Renderer {
 
     // 배경 바
     ctx.beginPath();
-    ctx.roundRect(left, top, barW, barH, 9);
-    ctx.fillStyle = 'rgba(15, 20, 34, 0.88)';
+    ctx.roundRect(left, top, barW, barH, 8);
+    ctx.fillStyle = 'rgba(15, 20, 34, 0.9)';
     ctx.fill();
-    ctx.strokeStyle = rhythm.isOverdrive
-      ? `rgba(56, 189, 248, ${0.6 + rhythm.beatPulse * 0.4})`
-      : '#3b4873';
+    ctx.strokeStyle = rhythm.isPerfectOverdrive
+      ? `rgba(250, 204, 21, ${0.65 + rhythm.beatPulse * 0.35})`
+      : (rhythm.isOverdrive
+          ? `rgba(56, 189, 248, ${0.6 + rhythm.beatPulse * 0.4})`
+          : '#3b4873');
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // 중앙 퍼펙트 존 하이라이트
+    // 정밀해진 PERFECT 존 하이라이트
     const perfectRatio = (rhythm.perfectWindow / rhythm.beatInterval) * 2;
-    const zoneW = Math.max(18, barW * 0.5 * perfectRatio);
+    const zoneW = Math.max(12, barW * 0.5 * perfectRatio);
     ctx.fillStyle = rhythm.isOverdrive
-      ? 'rgba(56, 189, 248, 0.25)'
-      : 'rgba(250, 204, 21, 0.18)';
+      ? 'rgba(56, 189, 248, 0.3)'
+      : 'rgba(250, 204, 21, 0.22)';
     ctx.fillRect(cx - zoneW * 0.5, top + 1.5, zoneW, barH - 3);
 
     // 중앙 타겟 선
@@ -305,49 +316,63 @@ export class Renderer {
     ctx.lineTo(cx, top + barH + 3);
     ctx.stroke();
 
-    // 양옆에서 중앙으로 수렴하는 120 BPM 비트 바 (phase 0 -> 1 동안 양 끝 -> 중앙 도달)
-    const travel = rhythm.beatPhase; // 0에서 출발, 1(다음 정박)에 중앙 도달
-    const halfW = barW * 0.5 - 8;
+    // 양옆에서 중앙으로 수렴하는 비트 바
+    const travel = rhythm.beatPhase;
+    const halfW = barW * 0.5 - 7;
     const offset = (1 - travel) * halfW;
 
     const drawNote = (x) => {
       ctx.beginPath();
-      ctx.roundRect(x - 3.5, top + 2.5, 7, barH - 5, 3);
-      ctx.fillStyle = rhythm.isOverdrive ? '#38bdf8' : '#f8fafc';
+      ctx.roundRect(x - 3.5, top + 2, 7, barH - 4, 3);
+      ctx.fillStyle = rhythm.isPerfectOverdrive ? '#fde047' : (rhythm.isOverdrive ? '#38bdf8' : '#f8fafc');
       ctx.fill();
     };
     drawNote(cx - offset);
     drawNote(cx + offset);
 
-    // 오버드라이브 남은 시간 얇은 게이지 (비트 바 바로 아래)
-    const odH = 4;
-    const odTop = top + barH + 5;
-    ctx.fillStyle = 'rgba(30, 41, 66, 0.8)';
-    ctx.fillRect(left + 12, odTop, barW - 24, odH);
+    // 오버드라이브 남은 시간 얇은 게이지
+    const odH = 3.5;
+    const odTop = top + barH + 4;
+    ctx.fillStyle = 'rgba(30, 41, 66, 0.85)';
+    ctx.fillRect(left + 10, odTop, barW - 20, odH);
 
     if (rhythm.isOverdrive) {
-      const fillW = (barW - 24) * rhythm.overdriveRatio;
-      const grad = ctx.createLinearGradient(left + 12, 0, left + barW - 12, 0);
+      const fillW = (barW - 20) * rhythm.overdriveRatio;
+      const grad = ctx.createLinearGradient(left + 10, 0, left + barW - 10, 0);
       grad.addColorStop(0, '#38bdf8');
       grad.addColorStop(1, '#fde047');
       ctx.fillStyle = grad;
-      ctx.fillRect(left + 12, odTop, fillW, odH);
+      ctx.fillRect(left + 10, odTop, fillW, odH);
     }
 
-    // 좌측 라벨 (OVERDRIVE ON / 120 BPM)
+    // 비트 바 좌측 상태 라벨
     ctx.font = '800 10px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'bottom';
-    ctx.fillStyle = rhythm.isOverdrive ? '#67e8f9' : 'rgba(155, 168, 214, 0.7)';
-    ctx.fillText(
-      rhythm.isOverdrive
-        ? `OVERDRIVE ${rhythm.overdriveTimer.toFixed(1)}s`
-        : '120 BPM · SPACE',
-      left + 4,
-      top - 3,
-    );
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = rhythm.isPerfectOverdrive
+      ? '#fde047'
+      : (rhythm.isOverdrive ? '#67e8f9' : 'rgba(155, 168, 214, 0.72)');
+    const leftLabel = rhythm.isOverdrive
+      ? `${rhythm.isPerfectOverdrive ? 'PERFECT' : 'GOOD'} ${rhythm.overdriveTimer.toFixed(1)}s`
+      : '120 BPM';
+    ctx.fillText(leftLabel, left - 8, cy);
 
-    // 판정 피드백 텍스트 팝업 (PERFECT! / GOOD! / MISS)
+    // 비트 바 우측 RHYTHM COMBO 표시
+    ctx.save();
+    const comboX = left + barW + 10;
+    const comboScale = 1 + rhythm.comboPop * 0.28;
+    ctx.translate(comboX, cy);
+    ctx.scale(comboScale, comboScale);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 12px sans-serif';
+    ctx.fillStyle = rhythm.combo >= 5
+      ? '#fde047'
+      : (rhythm.combo > 0 ? '#38bdf8' : 'rgba(148, 163, 212, 0.5)');
+    ctx.fillText(`COMBO ${rhythm.combo}`, 0, 0);
+    ctx.restore();
+
+    // 판정 피드백 텍스트 팝업
     if (rhythm.feedback) {
       const { label, type, timer, duration } = rhythm.feedback;
       const progress = 1 - timer / duration;
@@ -386,7 +411,7 @@ export class Renderer {
     ctx.translate(pt.x, pt.y);
 
     ctx.beginPath();
-    ctx.arc(0, 0, 17 * pulse, 0, Math.PI * 2);
+    ctx.arc(0, 0, 16 * pulse, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
     ctx.fill();
     ctx.strokeStyle = '#38bdf8';
@@ -402,8 +427,24 @@ export class Renderer {
     ctx.font = '800 10px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
-    ctx.fillText('SPAWN', 0, -21);
+    ctx.fillText('SPAWN', 0, -20);
 
+    ctx.restore();
+  }
+
+  _drawShockwaves(ctx, shockwaves) {
+    if (shockwaves.length === 0) return;
+    ctx.save();
+    for (let i = 0; i < shockwaves.length; i++) {
+      const s = shockwaves[i];
+      const alpha = Math.max(0, s.life / s.maxLife);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+      ctx.strokeStyle = s.color;
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.lineWidth = s.lineWidth * alpha;
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -416,13 +457,29 @@ export class Renderer {
       const pt = track.getPointAtDistance(enemy.distance);
       const isFlashing = enemy.hitFlashTimer > 0;
 
+      // 넉백 잔상 (밀려나는 동안 앞쪽에 반투명 시안 잔상)
+      if (enemy.knockbackTrailTimer > 0) {
+        const trailAlpha = (enemy.knockbackTrailTimer / 0.22) * 0.45;
+        const ghostPt = track.getPointAtDistance(enemy.distance + 12);
+        ctx.save();
+        ctx.globalAlpha = trailAlpha;
+        ctx.beginPath();
+        ctx.arc(ghostPt.x, ghostPt.y, enemy.radius * 0.92, 0, Math.PI * 2);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 적 본체
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, enemy.radius, 0, Math.PI * 2);
       ctx.fillStyle = isFlashing ? '#ffffff' : (isDanger ? '#ff3b3b' : '#ef4444');
       ctx.fill();
 
       ctx.lineWidth = 2;
-      ctx.strokeStyle = isFlashing ? '#fca5a5' : '#24141d';
+      ctx.strokeStyle = isFlashing
+        ? '#bae6fd'
+        : (enemy.knockbackTrailTimer > 0 ? '#38bdf8' : '#24141d');
       ctx.stroke();
 
       if (!isFlashing) {
@@ -432,6 +489,7 @@ export class Renderer {
         ctx.fill();
       }
 
+      // 머리 위 체력 바
       const barW = 24;
       const barH = 4;
       const barX = pt.x - barW * 0.5;
@@ -453,10 +511,9 @@ export class Renderer {
       const p = projectiles[i];
 
       if (p.isOverdriveShot) {
-        // 크고 강렬한 네온 시안 오버드라이브 탄환
         ctx.save();
-        ctx.shadowColor = '#22d3ee';
-        ctx.shadowBlur = 12;
+        ctx.shadowColor = p.isPerfectShot ? '#fde047' : '#22d3ee';
+        ctx.shadowBlur = p.isPerfectShot ? 16 : 12;
 
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
@@ -464,18 +521,16 @@ export class Renderer {
         ctx.fill();
 
         ctx.lineWidth = 2;
-        ctx.strokeStyle = '#ecfeff';
+        ctx.strokeStyle = p.isPerfectShot ? '#fef08a' : '#ecfeff';
         ctx.stroke();
 
-        // 밝은 흰색 코어
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius * 0.42, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.radius * 0.44, 0, Math.PI * 2);
         ctx.fillStyle = '#ffffff';
         ctx.fill();
 
         ctx.restore();
       } else {
-        // 기본 노란색 원형 투사체
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
         ctx.fillStyle = '#fde047';
@@ -485,6 +540,19 @@ export class Renderer {
         ctx.strokeStyle = '#ca8a04';
         ctx.stroke();
       }
+    }
+    ctx.restore();
+  }
+
+  _drawParticles(ctx, particles) {
+    if (particles.length === 0) return;
+    ctx.save();
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const alpha = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
     }
     ctx.restore();
   }

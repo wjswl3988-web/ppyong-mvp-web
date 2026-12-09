@@ -3,10 +3,11 @@ import { EnemyManager } from './enemy.js';
 import { UnitManager } from './unit.js';
 import { ProjectileManager } from './projectile.js';
 import { RhythmEngine } from './rhythm.js';
+import { EffectsManager } from './effects.js';
 import { Renderer } from './renderer.js';
 
 /**
- * Game — Quest 1-3 메인 게임 루프, 18칸 슬롯 배치, 120 BPM 리듬 & 오버드라이브 컨트롤러
+ * Game — Quest 1-4 메인 게임 루프 (트랙 넉백, 콤보, 히트스톱/화면 흔들림/파편 이펙트 통합)
  */
 export class Game {
   constructor({ canvas, ui }) {
@@ -28,9 +29,10 @@ export class Game {
     this.rhythm = new RhythmEngine({
       bpm: 120,
       overdriveDuration: 3.5,
-      perfectWindow: 0.085,
+      perfectWindow: 0.055,
       goodWindow: 0.165,
     });
+    this.effects = new EffectsManager();
     this.renderer = new Renderer(canvas);
 
     this.state = 'running'; // 'running' | 'paused' | 'gameover'
@@ -61,7 +63,6 @@ export class Game {
   }
 
   _bindEvents() {
-    // Spacebar 리듬 입력
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Space') {
         e.preventDefault();
@@ -70,12 +71,10 @@ export class Game {
       }
     });
 
-    // 화면 하단 [RHYTHM HIT] 버튼
     this.ui.btnRhythmHit.addEventListener('click', () => {
       this._handleRhythmHit();
     });
 
-    // 사운드 음소거 토글
     if (this.ui.btnMute) {
       this.ui.btnMute.addEventListener('click', () => {
         const muted = this.rhythm.toggleMute();
@@ -83,7 +82,6 @@ export class Game {
       });
     }
 
-    // 슬롯 호버 (사거리 미리보기)
     this.canvas.addEventListener('mousemove', (e) => {
       const pt = this._getCanvasPoint(e.clientX, e.clientY);
       const slot = this.track.getSlotAtPoint(pt.x, pt.y);
@@ -96,7 +94,6 @@ export class Game {
       this.canvas.style.cursor = 'default';
     });
 
-    // 슬롯 클릭 (빈 슬롯 -> 유닛 배치 / 배치된 슬롯 -> 사거리 선택 토글)
     this.canvas.addEventListener('click', (e) => {
       if (this.state === 'gameover') return;
       this.rhythm.unlockAudio();
@@ -119,7 +116,6 @@ export class Game {
       this._renderFrame();
     });
 
-    // 디버그: +10마리 즉시 소환
     this.ui.btnSpawn10.addEventListener('click', () => {
       if (this.state === 'gameover') return;
       this.enemyManager.spawnBurst(this.track, 10, this.survivalTime);
@@ -128,7 +124,6 @@ export class Game {
       this._renderFrame();
     });
 
-    // 디버그: 일시정지 / 재개
     this.ui.btnTogglePause.addEventListener('click', () => {
       if (this.state === 'gameover') return;
       if (this.state === 'running') {
@@ -140,7 +135,6 @@ export class Game {
       this._syncHud();
     });
 
-    // 게임 오버 재시작
     this.ui.btnRestart.addEventListener('click', () => {
       this.restart();
     });
@@ -160,16 +154,29 @@ export class Game {
       this._lastTimestamp = now;
 
       if (this.state === 'running') {
-        this.survivalTime += dt;
+        // 리듬 시계는 히트스톱에 밀리지 않도록 항상 정박 유지
         this.rhythm.update(dt);
-        this.unitManager.setOverdriveAll(this.rhythm.isOverdrive);
+        this.effects.update(dt);
 
-        this.enemyManager.update(dt, this.track, this.survivalTime);
-        this.unitManager.update(dt, this.track, this.enemyManager.enemies, this.projectileManager);
-        this.projectileManager.update(dt, this.track);
-        this.enemyManager.removeDeadEnemies();
+        const isHitStopped = this.effects.consumeHitStop(dt);
+        if (!isHitStopped) {
+          this.survivalTime += dt;
+          this.unitManager.setOverdriveAll(this.rhythm.isOverdrive);
 
-        this._checkGameOver();
+          this.enemyManager.update(dt, this.track, this.survivalTime);
+          this.unitManager.update(
+            dt,
+            this.track,
+            this.enemyManager.enemies,
+            this.projectileManager,
+            this.rhythm,
+          );
+          this.projectileManager.update(dt, this.track, this.effects);
+          this.enemyManager.removeDeadEnemies();
+
+          this._checkGameOver();
+        }
+
         this._syncHud();
       }
 
@@ -184,6 +191,7 @@ export class Game {
     this.unitManager.reset(this.track);
     this.projectileManager.reset();
     this.rhythm.reset();
+    this.effects.reset();
     this.survivalTime = 0;
     this.hoveredSlotId = null;
     this.selectedSlotId = null;
@@ -244,6 +252,7 @@ export class Game {
       this.enemyManager.enemies,
       this.projectileManager.projectiles,
       this.rhythm,
+      this.effects,
       {
         elapsedTime: this.survivalTime,
         enemyLimit: this.ENEMY_LIMIT,

@@ -1,38 +1,39 @@
 /**
- * RhythmEngine — 120 BPM 노리스크 리듬 판정기 & 오버드라이브 타이머 모듈
+ * RhythmEngine — 120 BPM 노리스크 리듬 판정기, 연속 콤보 & 오버드라이브(GOOD/PERFECT) 모듈
  *
- * 설계 포인트:
- * - 120 BPM (0.5초 간격) 정밀 박자 위상 관리
- * - PERFECT / GOOD 시 오버드라이브 3.5초 발동 및 갱신
- * - MISS 시 어떠한 페널티도 없음 (오버드라이브 유지, 기본 사격 유지)
- * - Web Audio API 경량 신스 메트로놈(첫 입력 후 자동 활성화, 음소거 가능)
+ * Quest 1-4 업데이트:
+ * - GOOD 범위는 넉넉하게 유지(±165ms), PERFECT 범위는 정밀하게 축소(±55ms)
+ * - 연속 성공 시 RHYTHM COMBO 누적, MISS 또는 한 박자 이상 놓치면 콤보 0 초기화
+ * - overdriveTier ('perfect' | 'good' | 'none') 및 넉백 강도 배율 제공
  */
 export class RhythmEngine {
   constructor({
     bpm = 120,
     overdriveDuration = 3.5,
-    perfectWindow = 0.085,
+    perfectWindow = 0.055,
     goodWindow = 0.165,
   } = {}) {
     this.bpm = bpm;
-    this.beatInterval = 60 / bpm; // 0.5s at 120 BPM
+    this.beatInterval = 60 / bpm; // 0.5s
     this.overdriveDuration = overdriveDuration;
     this.perfectWindow = perfectWindow;
     this.goodWindow = goodWindow;
 
     this.beatTime = 0;
-    this.beatPhase = 0; // [0, 1) — 0이 정박
-    this.beatPulse = 0; // 정박마다 1 -> 0 감쇠 (트랙 테두리 펄스용)
+    this.beatPhase = 0;
+    this.beatPulse = 0;
     this.beatCount = 0;
 
     this.overdriveTimer = 0;
+    this.overdriveTier = 'none'; // 'none' | 'good' | 'perfect'
+
     this.combo = 0;
+    this.comboPop = 0;
+    this._lastHitBeatIndex = -99;
 
-    // 화면 팝업용 최근 판정 피드백
-    this.feedback = null; // { label, type: 'perfect'|'good'|'miss', timer, duration }
-    this.hitFlash = 0; // 비트 바 타겟선 번쩍임
+    this.feedback = null;
+    this.hitFlash = 0;
 
-    // 경량 Web Audio 컨텍스트
     this.audioCtx = null;
     this.muted = false;
   }
@@ -43,7 +44,10 @@ export class RhythmEngine {
     this.beatPulse = 0;
     this.beatCount = 0;
     this.overdriveTimer = 0;
+    this.overdriveTier = 'none';
     this.combo = 0;
+    this.comboPop = 0;
+    this._lastHitBeatIndex = -99;
     this.feedback = null;
     this.hitFlash = 0;
   }
@@ -52,13 +56,26 @@ export class RhythmEngine {
     return this.overdriveTimer > 0;
   }
 
+  get isPerfectOverdrive() {
+    return this.overdriveTimer > 0 && this.overdriveTier === 'perfect';
+  }
+
   get overdriveRatio() {
     return Math.max(0, Math.min(1, this.overdriveTimer / this.overdriveDuration));
   }
 
   /**
-   * 첫 사용자 인터랙션 시 Web Audio 초기화
+   * 현재 오버드라이브 등급과 콤보에 따른 트랙 넉백 거리 계산
+   * - GOOD 기본 24px, PERFECT는 2배(48px)
+   * - 콤보 1당 +8% 추가 증가 (최대 +240%)
    */
+  getKnockbackAmount() {
+    if (!this.isOverdrive) return 0;
+    const base = this.overdriveTier === 'perfect' ? 48 : 24;
+    const comboMult = 1 + Math.min(this.combo, 30) * 0.08;
+    return Math.round(base * comboMult);
+  }
+
   unlockAudio() {
     if (this.muted) return;
     if (!this.audioCtx) {
@@ -104,8 +121,8 @@ export class RhythmEngine {
 
     if (type === 'perfect') {
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, now); // D5
-      osc.frequency.exponentialRampToValueAtTime(880, now + 0.09); // A5
+      osc.frequency.setValueAtTime(659.25, now);
+      osc.frequency.exponentialRampToValueAtTime(987.77, now + 0.09);
       gain.gain.setValueAtTime(0.16, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
     } else if (type === 'good') {
@@ -115,7 +132,6 @@ export class RhythmEngine {
       gain.gain.setValueAtTime(0.12, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
     } else {
-      // MISS는 불쾌하지 않은 약한 톡 소리
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(190, now);
       gain.gain.setValueAtTime(0.05, now);
@@ -143,12 +159,27 @@ export class RhythmEngine {
       this.beatPulse = Math.max(0, this.beatPulse - dt * 4.5);
     }
 
+    // 한 박자 이상 놓쳤는지 체크 -> 콤보만 0으로 초기화 (노리스크: 기본 공격/오버드라이브 유지)
+    if (this.combo > 0) {
+      const nextExpectedBeatTime = (this._lastHitBeatIndex + 1) * this.beatInterval;
+      if (this.beatTime > nextExpectedBeatTime + this.goodWindow) {
+        this.combo = 0;
+      }
+    }
+
     if (this.overdriveTimer > 0) {
       this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
+      if (this.overdriveTimer === 0) {
+        this.overdriveTier = 'none';
+      }
     }
 
     if (this.hitFlash > 0) {
       this.hitFlash = Math.max(0, this.hitFlash - dt * 5);
+    }
+
+    if (this.comboPop > 0) {
+      this.comboPop = Math.max(0, this.comboPop - dt * 6);
     }
 
     if (this.feedback) {
@@ -160,13 +191,13 @@ export class RhythmEngine {
   }
 
   /**
-   * Spacebar 또는 [RHYTHM HIT] 버튼 입력 판정 (노리스크)
+   * Spacebar 또는 [RHYTHM HIT] 버튼 입력 판정
    */
   triggerHit() {
     this.unlockAudio();
 
-    const distPhase = Math.min(this.beatPhase, 1 - this.beatPhase);
-    const errorSec = distPhase * this.beatInterval;
+    const nearestBeatIndex = Math.round(this.beatTime / this.beatInterval);
+    const errorSec = Math.abs(this.beatTime - nearestBeatIndex * this.beatInterval);
 
     let type = 'miss';
     let label = 'MISS';
@@ -175,16 +206,18 @@ export class RhythmEngine {
       type = 'perfect';
       label = 'PERFECT!';
       this.overdriveTimer = this.overdriveDuration;
-      this.combo += 1;
+      this.overdriveTier = 'perfect';
+      this._incrementCombo(nearestBeatIndex);
       this.hitFlash = 1;
     } else if (errorSec <= this.goodWindow) {
       type = 'good';
       label = 'GOOD!';
       this.overdriveTimer = this.overdriveDuration;
-      this.combo += 1;
+      this.overdriveTier = 'good';
+      this._incrementCombo(nearestBeatIndex);
       this.hitFlash = 0.7;
     } else {
-      // 노리스크: 페널티 전혀 없음 (오버드라이브 유지, 기본 사격 유지)
+      // 노리스크: 콤보만 0으로 초기화, 기본 공격 및 기존 오버드라이브 유지
       this.combo = 0;
     }
 
@@ -197,5 +230,14 @@ export class RhythmEngine {
 
     this._playHitSfx(type);
     return { type, label, errorSec };
+  }
+
+  _incrementCombo(beatIndex) {
+    // 같은 박자 중복 연타로 콤보가 무한 폭증하지 않도록 방지
+    if (beatIndex > this._lastHitBeatIndex) {
+      this.combo += 1;
+      this.comboPop = 1;
+      this._lastHitBeatIndex = beatIndex;
+    }
   }
 }

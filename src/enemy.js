@@ -1,14 +1,12 @@
 /**
- * Enemy & EnemyManager — 1차원 트랙 거리(distance) 기반 적 개체, HP/피격, 스폰 관리 모듈
+ * Enemy & EnemyManager — 1차원 트랙 거리(distance) 기반 적 개체, HP/피격, 부드러운 트랙 넉백 모듈
  *
- * Quest 1-2 확장:
- * - maxHp / hp / hitFlashTimer / isDead 추가
- * - takeDamage(amount) 피격 및 처치 처리 분리
- * - applyKnockback(amount, track) 메서드 준비 (Quest 1-4 바로 연동 가능)
- * - 시간에 따른 최대 HP 기본 스케일링 변수(hpScalePerSecond) 적용
+ * Quest 1-4 업데이트:
+ * - applyKnockback(amount): distance를 스폰 지점(0) 이상으로 클램핑하며 부드럽게 뒤로 밀려나게 처리
+ * - knockbackTrailTimer: 밀려나는 동안 잔상 렌더링용 타이머
  */
 export class Enemy {
-  constructor(id, { distance = 0, speed = 115, radius = 11, maxHp = 100 } = {}) {
+  constructor(id, { distance = 0, speed = 120, radius = 11, maxHp = 100 } = {}) {
     this.id = id;
     this.distance = distance;
     this.speed = speed;
@@ -18,21 +16,36 @@ export class Enemy {
     this.hp = maxHp;
     this.isDead = false;
     this.hitFlashTimer = 0;
+
+    // 부드러운 트랙 넉백 상태
+    this.knockbackRemaining = 0;
+    this.knockbackTrailTimer = 0;
   }
 
   update(dt, track) {
     if (this.isDead) return;
 
-    this.distance = track.normalizeDistance(this.distance + this.speed * dt);
+    if (this.knockbackRemaining > 0.2) {
+      // 넉백 중에는 부드럽게 뒤쪽(distance 감소)으로 밀림 — 단 0 미만(스폰 지점 뒤)으로 넘어가지 않도록 클램핑
+      const pushStep = Math.min(this.knockbackRemaining, Math.max(240, this.knockbackRemaining * 9.5) * dt);
+      this.distance = Math.max(0, this.distance - pushStep);
+      this.knockbackRemaining = Math.max(0, this.knockbackRemaining - pushStep);
+      if (this.distance === 0) {
+        this.knockbackRemaining = 0;
+      }
+    } else {
+      this.knockbackRemaining = 0;
+      this.distance = track.normalizeDistance(this.distance + this.speed * dt);
+    }
 
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
     }
+    if (this.knockbackTrailTimer > 0) {
+      this.knockbackTrailTimer = Math.max(0, this.knockbackTrailTimer - dt);
+    }
   }
 
-  /**
-   * 피격 처리 (Hit Flash 발동 + HP 감소 + 사망 판정)
-   */
   takeDamage(amount) {
     if (this.isDead) return false;
 
@@ -47,15 +60,13 @@ export class Enemy {
   }
 
   /**
-   * Quest 1-4 트랙 넉백용 메서드
-   * distance를 뒤로 밀어내며, track이 주어지면 즉시 정규화
+   * Quest 1-4 부드러운 트랙 넉백 적용 (0 이상 클램핑은 update에서 처리)
    */
-  applyKnockback(amount, track = null) {
-    if (this.isDead) return;
-    this.distance -= amount;
-    if (track) {
-      this.distance = track.normalizeDistance(this.distance);
-    }
+  applyKnockback(amount) {
+    if (this.isDead || amount <= 0) return;
+    // 연타로 넉백이 겹쳐도 자연스럽게 누적 (단 과도한 단일 프레임 튐 방지 상한)
+    this.knockbackRemaining = Math.min(180, this.knockbackRemaining + amount);
+    this.knockbackTrailTimer = 0.22;
   }
 }
 
@@ -64,7 +75,7 @@ export class EnemyManager {
     spawnInterval = 0.8,
     baseSpeed = 120,
     baseMaxHp = 100,
-    hpScalePerSecond = 0.015, // 초당 +1.5% 최대 체력 증가 (60초 경과 시 +90%)
+    hpScalePerSecond = 0.015,
   } = {}) {
     this.spawnInterval = spawnInterval;
     this.baseSpeed = baseSpeed;
@@ -82,9 +93,6 @@ export class EnemyManager {
     this._nextId = 1;
   }
 
-  /**
-   * 현재 생존 시간 기준 스케일링된 적 최대 HP 계산
-   */
   getScaledMaxHp(elapsedTime = 0) {
     return Math.round(this.baseMaxHp * (1 + elapsedTime * this.hpScalePerSecond));
   }
@@ -101,9 +109,6 @@ export class EnemyManager {
     return enemy;
   }
 
-  /**
-   * 디버그 버튼용 다중 즉시 소환
-   */
   spawnBurst(track, count, elapsedTime = 0) {
     const spacing = 16;
     for (let i = 0; i < count; i++) {
@@ -111,9 +116,6 @@ export class EnemyManager {
     }
   }
 
-  /**
-   * HP가 0 이하인 적 즉시 제거
-   */
   removeDeadEnemies() {
     if (this.enemies.length === 0) return;
     this.enemies = this.enemies.filter((e) => !e.isDead);

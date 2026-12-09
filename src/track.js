@@ -1,9 +1,8 @@
 /**
- * LoopTrack — 모서리가 둥근 직사각형 순환 트랙 + 내부 18칸(6x3) 배치 슬롯 모듈
+ * LoopTrack — 모서리가 둥근 직사각형 순환 트랙 + 내부 18칸(6x3) 꽉 찬 배치 슬롯 모듈
  *
- * Quest 1-3 업데이트:
- * - 내부 슬롯을 가로 6칸 × 세로 3칸 (총 18칸, S1~S18)으로 확장
- * - 기본 사거리를 기존 대비 약 28% 축소하여 구간별 요격 전략성 확보
+ * Quest 1-4 업데이트:
+ * - 18칸(6x3) 슬롯 크기와 간격을 트랙 내부 테두리와 비트 바 영역까지 꽉 차게 확대
  */
 export class LoopTrack {
   constructor() {
@@ -24,25 +23,20 @@ export class LoopTrack {
     this.updateLayout(800, 600);
   }
 
-  /**
-   * 캔버스 크기에 맞춰 트랙과 내부 6x3 슬롯 레이아웃을 재계산
-   */
   updateLayout(canvasWidth, canvasHeight) {
     const isNarrow = canvasWidth < 560;
-    const padX = Math.max(24, canvasWidth * 0.065);
-    const padYTop = Math.max(38, canvasHeight * 0.08);
-    // 하단 리듬 버튼 영역 여유 확보
-    const padYBottom = Math.max(92, canvasHeight * 0.16);
+    const padX = Math.max(20, canvasWidth * 0.055);
+    const padYTop = Math.max(34, canvasHeight * 0.07);
+    const padYBottom = Math.max(90, canvasHeight * 0.155);
 
     const availW = Math.max(260, canvasWidth - padX * 2);
     const availH = Math.max(220, canvasHeight - padYTop - padYBottom);
 
-    // 6x3 그리드가 균형 있게 들어가도록 가로형 비율 유지
-    const aspect = isNarrow ? 1.32 : 1.56;
-    let w = Math.min(availW, 820);
+    const aspect = isNarrow ? 1.36 : 1.62;
+    let w = Math.min(availW, 860);
     let h = w / aspect;
     if (h > availH) {
-      h = Math.min(availH, 520);
+      h = Math.min(availH, 540);
       w = Math.min(availW, h * aspect);
     }
 
@@ -52,8 +46,8 @@ export class LoopTrack {
     this.cy = padYTop + availH * 0.5;
 
     const minDim = Math.min(this.width, this.height);
-    this.cornerRadius = Math.round(minDim * 0.145);
-    this.laneWidth = Math.max(26, Math.min(46, Math.round(minDim * 0.11)));
+    this.cornerRadius = Math.round(minDim * 0.135);
+    this.laneWidth = Math.max(24, Math.min(44, Math.round(minDim * 0.102)));
 
     this.topStraight = Math.max(0, this.width - 2 * this.cornerRadius);
     this.sideStraight = Math.max(0, this.height - 2 * this.cornerRadius);
@@ -64,33 +58,32 @@ export class LoopTrack {
   }
 
   /**
-   * 트랙 크기에 비례한 기본 유닛 공격 사거리 반환
-   * (Quest 1-2의 0.43 -> 0.305로 약 29% 축소하여 구간별 요격 유도)
+   * 구간별 요격을 위한 기본 유닛 사거리
    */
   getDefaultUnitRange() {
     return Math.round(Math.max(this.width, this.height) * 0.305);
   }
 
   /**
-   * 트랙 안쪽에 가로 6칸 × 세로 3칸 (총 18칸) 정사각형 슬롯 생성
+   * 트랙 내부 여백을 최소화해 6x3(18칸) 슬롯을 꽉 차게 배치
    */
   _buildInnerSlots() {
     const cols = 6;
     const rows = 3;
 
-    const innerMarginX = this.laneWidth * 0.5 + 18;
-    const innerMarginTop = this.laneWidth * 0.5 + 14;
-    // 그리드 아래쪽에 120 BPM 비트 바 공간 확보
-    const rhythmBarReserve = Math.max(38, Math.min(54, Math.round(this.height * 0.125)));
+    const innerMarginX = this.laneWidth * 0.5 + 10;
+    const innerMarginTop = this.laneWidth * 0.5 + 9;
+    // 그리드 아래쪽 비트 바 공간(최소 여유)
+    const rhythmBarReserve = Math.max(36, Math.min(44, Math.round(this.height * 0.105)));
     const innerMarginBottom = this.laneWidth * 0.5 + rhythmBarReserve;
 
-    const innerW = Math.max(120, this.width - innerMarginX * 2);
-    const innerH = Math.max(90, this.height - innerMarginTop - innerMarginBottom);
+    const innerW = Math.max(140, this.width - innerMarginX * 2);
+    const innerH = Math.max(100, this.height - innerMarginTop - innerMarginBottom);
 
-    const gap = Math.max(5, Math.min(12, Math.round(Math.min(innerW, innerH) * 0.032)));
+    const gap = Math.max(5, Math.min(11, Math.round(Math.min(innerW, innerH) * 0.026)));
     const maxSlotW = (innerW - gap * (cols - 1)) / cols;
     const maxSlotH = (innerH - gap * (rows - 1)) / rows;
-    const slotSize = Math.max(24, Math.floor(Math.min(maxSlotW, maxSlotH, 76)));
+    const slotSize = Math.max(26, Math.floor(Math.min(maxSlotW, maxSlotH, 120)));
 
     const gridW = cols * slotSize + (cols - 1) * gap;
     const gridH = rows * slotSize + (rows - 1) * gap;

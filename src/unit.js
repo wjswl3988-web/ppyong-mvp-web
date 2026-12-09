@@ -1,9 +1,8 @@
 /**
  * Unit & UnitManager — 내부 슬롯 배치 아군 유닛, 자동 사격 및 오버드라이브 모듈
  *
- * Quest 1-3 업데이트:
- * - isOverdrive = true일 때 공격 속도 1.5배 (0.6s -> 0.4s)
- * - 오버드라이브 탄환 발사 시 isOverdriveShot = true 태깅 (네온 시안 대형 탄환)
+ * Quest 1-4 업데이트:
+ * - 오버드라이브 발사 시 현재 리듬 등급(GOOD/PERFECT)과 콤보에 따른 knockbackAmount를 투사체에 전달
  */
 export class Unit {
   constructor(id, { slotId, fireInterval = 0.6, damage = 35 } = {}) {
@@ -26,9 +25,6 @@ export class Unit {
       : this.fireInterval;
   }
 
-  /**
-   * 현재 슬롯의 사거리 내에서 가장 많이 전진한 적(distance가 가장 큰 적) 선택
-   */
   findTarget(slot, range, enemies, track) {
     let bestTarget = null;
     let bestDistance = -Infinity;
@@ -51,27 +47,30 @@ export class Unit {
     return bestTarget;
   }
 
-  /**
-   * 투사체 발사 (오버드라이브 시 강화 네온 시안 탄환 + isOverdriveShot = true)
-   */
-  fireAt(slot, target, track, projectileManager) {
+  fireAt(slot, target, track, projectileManager, rhythm) {
     const targetPt = track.getPointAtDistance(target.distance);
     this.aimAngle = Math.atan2(targetPt.y - slot.cy, targetPt.x - slot.cx);
     this.recoil = 1;
 
     const overdrive = this.isOverdrive;
+    const isPerfectShot = overdrive && rhythm.isPerfectOverdrive;
+    const knockbackAmount = overdrive ? rhythm.getKnockbackAmount() : 0;
+
     projectileManager.spawn({
       x: slot.cx,
       y: slot.cy,
       target,
       damage: this.damage,
-      speed: overdrive ? 680 : 560,
-      radius: overdrive ? 7.5 : 5,
+      speed: overdrive ? 700 : 560,
+      radius: isPerfectShot ? 8.5 : (overdrive ? 7 : 5),
       isOverdriveShot: overdrive,
+      isPerfectShot,
+      knockbackAmount,
+      comboAtFire: rhythm.combo,
     });
   }
 
-  update(dt, slot, range, enemies, track, projectileManager) {
+  update(dt, slot, range, enemies, track, projectileManager, rhythm) {
     if (this.recoil > 0) {
       this.recoil = Math.max(0, this.recoil - dt * 7);
     }
@@ -83,7 +82,7 @@ export class Unit {
     if (this.fireCooldown <= 0) {
       const target = this.findTarget(slot, range, enemies, track);
       if (target) {
-        this.fireAt(slot, target, track, projectileManager);
+        this.fireAt(slot, target, track, projectileManager, rhythm);
         this.fireCooldown = this.currentFireInterval;
       }
     }
@@ -125,13 +124,13 @@ export class UnitManager {
     }
   }
 
-  update(dt, track, enemies, projectileManager) {
+  update(dt, track, enemies, projectileManager, rhythm) {
     const range = track.getDefaultUnitRange();
     for (let i = 0; i < this.units.length; i++) {
       const unit = this.units[i];
       const slot = track.getSlotById(unit.slotId);
       if (!slot) continue;
-      unit.update(dt, slot, range, enemies, track, projectileManager);
+      unit.update(dt, slot, range, enemies, track, projectileManager, rhythm);
     }
   }
 }
