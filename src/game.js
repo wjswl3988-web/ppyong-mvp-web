@@ -4,10 +4,11 @@ import { UnitManager } from './unit.js';
 import { ProjectileManager } from './projectile.js';
 import { RhythmEngine } from './rhythm.js';
 import { EffectsManager } from './effects.js';
+import { HeroDuo } from './heroes.js';
 import { Renderer } from './renderer.js';
 
 /**
- * Game — Quest 1-4 (게이지 충전식 8초 피버 타임 + 트랙 넉백 & 타격감 연출) 컨트롤러
+ * Game — Quest 1-4 (피버 타임 주인공 뿅망치 리듬 내려찍기 + 18칸 집중 포화) 컨트롤러
  */
 export class Game {
   constructor({ canvas, ui }) {
@@ -34,6 +35,7 @@ export class Game {
       goodWindow: 0.165,
     });
     this.effects = new EffectsManager();
+    this.heroDuo = new HeroDuo();
     this.renderer = new Renderer(canvas);
 
     this.state = 'running'; // 'running' | 'paused' | 'gameover'
@@ -59,7 +61,22 @@ export class Game {
     if (this.state !== 'running') return;
     const res = this.rhythm.triggerAction();
     if (!res) return;
+
     this.unitManager.setOverdriveAll(this.rhythm.isFever);
+
+    // 피버 발동(첫 박자 자동 PERFECT) 또는 피버 중 PERFECT/GOOD 성공 즉시 주인공 뿅망치 내려찍기!
+    if (res.type === 'fever_start' || res.type === 'perfect' || res.type === 'good') {
+      const isPerfect = res.type === 'fever_start' || res.type === 'perfect';
+      this.heroDuo.triggerHammerSlam({
+        isPerfect,
+        combo: this.rhythm.combo,
+        track: this.track,
+        enemies: this.enemyManager.enemies,
+        effects: this.effects,
+      });
+      this.enemyManager.removeDeadEnemies();
+    }
+
     this._syncHud();
     this._renderFrame();
   }
@@ -154,6 +171,7 @@ export class Game {
   resize(width, height) {
     this.renderer.resize(width, height);
     this.track.updateLayout(width, height);
+    this.heroDuo.update(0, this.track);
     this._renderFrame();
   }
 
@@ -172,6 +190,7 @@ export class Game {
         if (!isHitStopped) {
           this.survivalTime += dt;
           this.unitManager.setOverdriveAll(this.rhythm.isFever);
+          this.heroDuo.update(dt, this.track);
 
           this.enemyManager.update(dt, this.track, this.survivalTime);
           this.unitManager.update(
@@ -202,6 +221,8 @@ export class Game {
     this.projectileManager.reset();
     this.rhythm.reset();
     this.effects.reset();
+    this.heroDuo.reset();
+    this.heroDuo.update(0, this.track);
     this.survivalTime = 0;
     this.hoveredSlotId = null;
     this.selectedSlotId = null;
@@ -238,7 +259,6 @@ export class Game {
       this.ui.enemyCountCard.classList.add('warn');
     }
 
-    // 상단 피버 게이지 바 동기화
     const isFever = this.rhythm.isFever;
     const isReady = this.rhythm.isFeverReady;
     const pct = isFever
@@ -270,13 +290,12 @@ export class Game {
       this.ui.btnFillFever.disabled = isGameOver || isFever;
     }
 
-    // 하단 원버튼 상태 텍스트 및 강조
     this.ui.btnRhythmHit.disabled = isGameOver || isPaused || (!isReady && !isFever);
     this.ui.btnRhythmHit.classList.toggle('ready', isReady);
     this.ui.btnRhythmHit.classList.toggle('overdrive', isFever);
 
     if (isFever) {
-      this.ui.btnRhythmHit.innerHTML = 'RHYTHM HIT <span class="key-hint">SPACE</span>';
+      this.ui.btnRhythmHit.innerHTML = '뿅망치 SMASH! <span class="key-hint">SPACE</span>';
     } else if (isReady) {
       this.ui.btnRhythmHit.innerHTML = 'FEVER 발동! <span class="key-hint">SPACE</span>';
     } else {
@@ -297,6 +316,7 @@ export class Game {
       this.projectileManager.projectiles,
       this.rhythm,
       this.effects,
+      this.heroDuo,
       {
         elapsedTime: this.survivalTime,
         enemyLimit: this.ENEMY_LIMIT,

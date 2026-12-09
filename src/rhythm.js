@@ -176,16 +176,29 @@ export class RhythmEngine {
     const gain = this.audioCtx.createGain();
 
     if (type === 'perfect') {
+      // 묵직한 뿅망치 타격 + 뿅! 사운드
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(659.25, now);
-      osc.frequency.exponentialRampToValueAtTime(987.77, now + 0.09);
-      gain.gain.setValueAtTime(0.16, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.11);
+      gain.gain.setValueAtTime(0.24, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+
+      const squeak = this.audioCtx.createOscillator();
+      const sGain = this.audioCtx.createGain();
+      squeak.type = 'triangle';
+      squeak.frequency.setValueAtTime(740, now);
+      squeak.frequency.exponentialRampToValueAtTime(1180, now + 0.08);
+      sGain.gain.setValueAtTime(0.11, now);
+      sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      squeak.connect(sGain);
+      sGain.connect(this.audioCtx.destination);
+      squeak.start(now);
+      squeak.stop(now + 0.11);
     } else if (type === 'good') {
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(440, now);
-      osc.frequency.exponentialRampToValueAtTime(554.37, now + 0.07);
-      gain.gain.setValueAtTime(0.12, now);
+      osc.frequency.setValueAtTime(150, now);
+      osc.frequency.exponentialRampToValueAtTime(60, now + 0.09);
+      gain.gain.setValueAtTime(0.18, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
     } else {
       osc.type = 'triangle';

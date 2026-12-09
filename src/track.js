@@ -26,7 +26,8 @@ export class LoopTrack {
   updateLayout(canvasWidth, canvasHeight) {
     const isNarrow = canvasWidth < 560;
     const padX = Math.max(20, canvasWidth * 0.055);
-    const padYTop = Math.max(34, canvasHeight * 0.07);
+    // 트랙 상단 중앙 주인공 듀오(냥아치 & 개야치) 대기 공간 확보
+    const padYTop = Math.max(54, canvasHeight * 0.095);
     const padYBottom = Math.max(90, canvasHeight * 0.155);
 
     const availW = Math.max(260, canvasWidth - padX * 2);

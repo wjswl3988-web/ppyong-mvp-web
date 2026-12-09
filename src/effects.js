@@ -1,5 +1,5 @@
 /**
- * EffectsManager — 타격감 연출 모듈 (Hit-stop, Screen Shake, 파편 파티클, 넉백 충격파 링)
+ * EffectsManager — 타격감 연출 모듈 (0.03s Hit-stop, Screen Shake, 파편 파티클, 대형 뿅망치 AOE 충격파)
  */
 export class EffectsManager {
   constructor() {
@@ -7,11 +7,10 @@ export class EffectsManager {
     this.shockwaves = [];
 
     this.shakeTime = 0;
-    this.shakeDuration = 0.14;
+    this.shakeDuration = 0.16;
     this.shakeMagnitude = 0;
 
     this.hitStopTimer = 0;
-    this.hitStopCooldown = 0;
   }
 
   reset() {
@@ -20,74 +19,98 @@ export class EffectsManager {
     this.shakeTime = 0;
     this.shakeMagnitude = 0;
     this.hitStopTimer = 0;
-    this.hitStopCooldown = 0;
   }
 
   /**
-   * 오버드라이브 넉백 명중 시 파편 + 충격파 + 화면 흔들림 + 히트스톱 트리거
+   * 주인공 뿅망치 내려찍기 타격감 연출:
+   * - 대형 광역 충격파 원(AOE 반경 시각화)
+   * - 사방으로 튀는 파편 파티클
+   * - 0.03초 짧은 히트스톱
+   * - 강렬한 화면 흔들림(Screen Shake)
    */
-  spawnKnockbackImpact(x, y, { isPerfect = false, combo = 0 } = {}) {
-    const highCombo = combo >= 5;
-    const particleCount = isPerfect ? 12 : (highCombo ? 9 : 7);
+  spawnHammerSlamImpact(x, y, { aoeRadius = 90, isPerfect = false, combo = 0, heroColor = '#fb923c' } = {}) {
+    const particleCount = (isPerfect ? 22 : 14) + Math.min(combo, 12);
 
-    // 1. 타격 파편(Particles): 시안/흰색 (PERFECT 시 금색 섞임)
+    // 1. 타격 파편(Particles)
     for (let i = 0; i < particleCount; i++) {
-      const angle = (Math.PI * 2 * i) / particleCount + (Math.random() - 0.5) * 0.45;
-      const speed = (isPerfect ? 150 : 105) + Math.random() * (isPerfect ? 160 : 100);
-      const color =
-        i % 3 === 0
-          ? '#ffffff'
-          : (isPerfect && i % 4 === 1 ? '#fde047' : '#22d3ee');
+      const angle = (Math.PI * 2 * i) / particleCount + (Math.random() - 0.5) * 0.35;
+      const speed = (isPerfect ? 180 : 130) + Math.random() * (isPerfect ? 220 : 150);
+      let color = '#ffffff';
+      if (i % 3 === 1) color = isPerfect ? '#fde047' : '#38bdf8';
+      else if (i % 3 === 2) color = heroColor;
 
       this.particles.push({
         x,
         y,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        size: (isPerfect ? 3.5 : 2.6) + Math.random() * 2.2,
+        size: (isPerfect ? 4.4 : 3.2) + Math.random() * 2.6,
         color,
-        life: 0.24 + Math.random() * 0.14,
-        maxLife: 0.38,
+        life: 0.28 + Math.random() * 0.16,
+        maxLife: 0.44,
       });
     }
 
-    // 2. 넉백 충격파 링(Shockwave)
+    // 2. 메인 대형 광역 충격파(AOE 반경 정확히 표시)
     this.shockwaves.push({
       x,
       y,
-      radius: 10,
-      maxRadius: isPerfect ? 44 : 30,
+      radius: 14,
+      maxRadius: aoeRadius,
       color: isPerfect ? '#fde047' : '#38bdf8',
-      life: 0.22,
-      maxLife: 0.22,
-      lineWidth: isPerfect ? 3.2 : 2.2,
+      fillColor: isPerfect ? 'rgba(253, 224, 71, 0.22)' : 'rgba(56, 189, 248, 0.18)',
+      life: 0.28,
+      maxLife: 0.28,
+      lineWidth: isPerfect ? 5 : 3.5,
     });
 
-    // 3. 화면 흔들림(Screen Shake)
+    // 내부 2차 임팩트 링
+    this.shockwaves.push({
+      x,
+      y,
+      radius: 8,
+      maxRadius: aoeRadius * 0.62,
+      color: '#ffffff',
+      fillColor: null,
+      life: 0.2,
+      maxLife: 0.2,
+      lineWidth: 2.5,
+    });
+
+    // 3. 강렬한 화면 흔들림 (PERFECT & 고콤보 비례)
     const targetMag = isPerfect
-      ? Math.min(9.5, 4.8 + combo * 0.35)
-      : (highCombo ? Math.min(6, 2.6 + combo * 0.2) : 1.8);
+      ? Math.min(14, 7.5 + combo * 0.45)
+      : Math.min(9.5, 4.5 + combo * 0.3);
 
-    if (targetMag >= this.shakeMagnitude || this.shakeTime <= 0) {
-      this.shakeMagnitude = targetMag;
-      this.shakeDuration = isPerfect ? 0.15 : 0.1;
-      this.shakeTime = this.shakeDuration;
-    }
+    this.shakeMagnitude = Math.max(this.shakeMagnitude, targetMag);
+    this.shakeDuration = isPerfect ? 0.18 : 0.13;
+    this.shakeTime = this.shakeDuration;
 
-    // 4. 히트스톱(Hit-stop): PERFECT 또는 고콤보에서 짧고 묵직하게 (연사 시 버벅임 방지 쿨다운 적용)
-    if ((isPerfect || highCombo) && this.hitStopCooldown <= 0) {
-      this.hitStopTimer = isPerfect ? 0.026 : 0.016;
-      this.hitStopCooldown = 0.14;
-    }
+    // 4. 타격 순간 0.03초 짧은 히트스톱
+    this.hitStopTimer = 0.03;
   }
 
   /**
-   * 히트스톱 중이면 true 반환 (게임 로직 일시 정지, 파티클/흔들림 타이머만 진행)
+   * 18칸 아군 유닛 오버드라이브 탄환 명중 시 가벼운 스파크
    */
-  consumeHitStop(dt) {
-    if (this.hitStopCooldown > 0) {
-      this.hitStopCooldown = Math.max(0, this.hitStopCooldown - dt);
+  spawnOverdriveSpark(x, y) {
+    for (let i = 0; i < 4; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 60 + Math.random() * 75;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: 2.4,
+        color: i % 2 === 0 ? '#22d3ee' : '#ffffff',
+        life: 0.16,
+        maxLife: 0.16,
+      });
     }
+  }
+
+  consumeHitStop(dt) {
     if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
       return true;
@@ -105,8 +128,8 @@ export class EffectsManager {
       const p = this.particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vx *= Math.pow(0.06, dt);
-      p.vy *= Math.pow(0.06, dt);
+      p.vx *= Math.pow(0.05, dt);
+      p.vy *= Math.pow(0.05, dt);
       p.life -= dt;
     }
     if (this.particles.length > 0) {
@@ -117,7 +140,7 @@ export class EffectsManager {
       const s = this.shockwaves[i];
       s.life -= dt;
       const t = 1 - Math.max(0, s.life / s.maxLife);
-      s.radius = 10 + (s.maxRadius - 10) * (1 - Math.pow(1 - t, 2));
+      s.radius = 12 + (s.maxRadius - 12) * (1 - Math.pow(1 - t, 3));
     }
     if (this.shockwaves.length > 0) {
       this.shockwaves = this.shockwaves.filter((s) => s.life > 0);

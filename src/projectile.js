@@ -1,5 +1,9 @@
 /**
- * Projectile & ProjectileManager — 자동 사격 피버 게이지 충전 + 피버 넉백 명중 처리 모듈
+ * Projectile & ProjectileManager — 18칸 아군 유닛 자동 사격(집중 포화) & 피버 게이지 충전 모듈
+ *
+ * 변경:
+ * - 트랙 넉백은 주인공 뿅망치 내려찍기(HeroDuo)로 전담
+ * - 아군 유닛은 피버 타임 중에도 공속 1.5배 집중 포화로 뭉친 적 무리를 섬멸하는 시너지 유지
  */
 export class Projectile {
   constructor({
@@ -11,8 +15,6 @@ export class Projectile {
     radius = 5,
     isOverdriveShot = false,
     isPerfectShot = false,
-    knockbackAmount = 0,
-    comboAtFire = 0,
   }) {
     this.x = x;
     this.y = y;
@@ -22,8 +24,6 @@ export class Projectile {
     this.radius = radius;
     this.isOverdriveShot = isOverdriveShot;
     this.isPerfectShot = isPerfectShot;
-    this.knockbackAmount = knockbackAmount;
-    this.comboAtFire = comboAtFire;
     this.alive = true;
 
     this.lastTargetX = x;
@@ -50,18 +50,11 @@ export class Projectile {
         const killed = this.target.takeDamage(this.damage);
 
         if (this.isOverdriveShot) {
-          // 피버 강화 탄환: 트랙 넉백 + 타격감 연출(파편/흔들림/충격파)
-          if (!killed && this.knockbackAmount > 0) {
-            this.target.applyKnockback(this.knockbackAmount);
-          }
           if (effects) {
-            effects.spawnKnockbackImpact(this.lastTargetX, this.lastTargetY, {
-              isPerfect: this.isPerfectShot,
-              combo: this.comboAtFire,
-            });
+            effects.spawnOverdriveSpark(this.lastTargetX, this.lastTargetY);
           }
         } else if (rhythm) {
-          // 일반 자동 사격: 타격(+2.5%) 및 처치(+6%)로 피버 게이지 충전
+          // 일반 자동 사격 타격/처치로 피버 게이지 충전
           rhythm.addFeverGauge(killed ? 8.5 : 2.5);
         }
       }

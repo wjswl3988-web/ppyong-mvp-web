@@ -1,5 +1,5 @@
 /**
- * Renderer — 순수 도형 기반 2D 캔버스 렌더러 (게이지 충전식 피버 타임 & 트랙 넉백 연출)
+ * Renderer — 순수 도형 기반 2D 캔버스 렌더러 (주인공 듀오 뿅망치 내려찍기 + 피버 타임)
  */
 export class Renderer {
   constructor(canvas) {
@@ -19,7 +19,7 @@ export class Renderer {
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 
-  render(track, enemies, projectiles, rhythm, effects, { elapsedTime, enemyLimit, hoveredSlotId, selectedSlotId }) {
+  render(track, enemies, projectiles, rhythm, effects, heroDuo, { elapsedTime, enemyLimit, hoveredSlotId, selectedSlotId }) {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
 
@@ -38,6 +38,7 @@ export class Renderer {
     this._drawShockwaves(ctx, effects.shockwaves);
     this._drawEnemies(ctx, track, enemies, enemyLimit);
     this._drawProjectiles(ctx, projectiles);
+    this._drawHeroDuo(ctx, heroDuo, elapsedTime);
     this._drawParticles(ctx, effects.particles);
 
     ctx.restore();
@@ -268,9 +269,6 @@ export class Renderer {
     ctx.restore();
   }
 
-  /**
-   * 그리드 하단 중앙: 평소에는 흐린 대기/게이지 상태, 100% 시 알림, 피버 8초 동안 120 BPM 비트 바 활성화
-   */
   _drawFeverAndRhythmBar(ctx, track, rhythm) {
     const grid = track.gridBounds;
     const barW = Math.min(grid.width * 0.72, 310);
@@ -286,7 +284,6 @@ export class Renderer {
     ctx.save();
 
     if (!rhythm.isFever) {
-      // 일반 상태: 리듬 판정기 비활성(흐리게 대기) + 피버 게이지 표시
       const isReady = rhythm.isFeverReady;
       const flash = 0.5 + 0.5 * Math.sin(rhythm.readyPulseTime * 8);
 
@@ -296,7 +293,6 @@ export class Renderer {
       ctx.fillStyle = 'rgba(15, 20, 34, 0.86)';
       ctx.fill();
 
-      // 충전 게이지 채움
       const fillW = Math.max(0, (barW - 4) * rhythm.gaugeRatio);
       if (fillW > 0) {
         ctx.save();
@@ -315,7 +311,6 @@ export class Renderer {
         ctx.restore();
       }
 
-      // 외곽 테두리
       ctx.beginPath();
       ctx.roundRect(left, top, barW, barH, 9);
       ctx.strokeStyle = isReady
@@ -324,7 +319,6 @@ export class Renderer {
       ctx.lineWidth = isReady ? 2 : 1.5;
       ctx.stroke();
 
-      // 중앙 텍스트
       ctx.font = '900 11px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -341,7 +335,6 @@ export class Renderer {
       return;
     }
 
-    // ===== FEVER TIME (8초 활성화): 120 BPM 비트 바 + 콤보 =====
     ctx.beginPath();
     ctx.roundRect(left, top, barW, barH, 9);
     ctx.fillStyle = 'rgba(15, 20, 34, 0.92)';
@@ -352,7 +345,6 @@ export class Renderer {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // PERFECT 존 하이라이트
     const perfectRatio = (rhythm.perfectWindow / rhythm.beatInterval) * 2;
     const zoneW = Math.max(14, barW * 0.5 * perfectRatio);
     ctx.fillStyle = rhythm.isPerfectBoost
@@ -360,7 +352,6 @@ export class Renderer {
       : 'rgba(56, 189, 248, 0.28)';
     ctx.fillRect(cx - zoneW * 0.5, top + 1.5, zoneW, barH - 3);
 
-    // 중앙 타겟 선
     ctx.strokeStyle = rhythm.hitFlash > 0.1 ? '#ffffff' : '#fde047';
     ctx.lineWidth = 2.5 + rhythm.hitFlash * 2;
     ctx.beginPath();
@@ -368,7 +359,6 @@ export class Renderer {
     ctx.lineTo(cx, top + barH + 3);
     ctx.stroke();
 
-    // 양옆에서 중앙으로 수렴하는 120 BPM 비트 바
     const halfW = barW * 0.5 - 7;
     const offset = (1 - rhythm.beatPhase) * halfW;
     const drawNote = (x) => {
@@ -380,7 +370,6 @@ export class Renderer {
     drawNote(cx - offset);
     drawNote(cx + offset);
 
-    // 피버 남은 시간(8초) 게이지
     const odH = 3.5;
     const odTop = top + barH + 4;
     ctx.fillStyle = 'rgba(30, 41, 66, 0.85)';
@@ -393,14 +382,12 @@ export class Renderer {
     ctx.fillStyle = grad;
     ctx.fillRect(left + 10, odTop, fillW, odH);
 
-    // 좌측: 남은 피버 시간
     ctx.font = '900 11px sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fde047';
     ctx.fillText(`FEVER ${rhythm.feverTimer.toFixed(1)}s`, left - 8, cy);
 
-    // 우측: RHYTHM COMBO
     ctx.save();
     const comboX = left + barW + 10;
     const comboScale = 1 + rhythm.comboPop * 0.28;
@@ -415,7 +402,6 @@ export class Renderer {
     ctx.fillText(`COMBO ${rhythm.combo}`, 0, 0);
     ctx.restore();
 
-    // 판정 피드백 텍스트 팝업
     if (rhythm.feedback) {
       const { label, type, timer, duration } = rhythm.feedback;
       const progress = 1 - timer / duration;
@@ -443,6 +429,141 @@ export class Renderer {
       ctx.restore();
     }
 
+    ctx.restore();
+  }
+
+  /**
+   * 주인공 듀오(냥아치: 주황 원, 개야치: 하늘 원) + 뿅망치 내려찍기 애니메이션
+   */
+  _drawHeroDuo(ctx, heroDuo, elapsedTime) {
+    if (!heroDuo) return;
+
+    ctx.save();
+    for (let i = 0; i < heroDuo.heroes.length; i++) {
+      const h = heroDuo.heroes[i];
+      const isSlamming = h.slamTimer > 0;
+      const idleBob = isSlamming ? 0 : Math.sin(elapsedTime * 5 + i * Math.PI) * 2.5;
+      const radius = isSlamming ? 16 : 14;
+
+      // 내려찍기 시 캐릭터를 타겟 지점 바로 옆에 배치해 뿅망치가 정확히 타겟을 강타
+      const drawX = isSlamming ? h.x - 24 : h.x;
+      const drawY = (isSlamming ? h.y - 10 : h.y) + idleBob;
+
+      ctx.save();
+      ctx.translate(drawX, drawY);
+
+      // 귀 디테일 (고양이 뾰족 귀 / 강아지 처진 귀)
+      ctx.fillStyle = h.color;
+      ctx.strokeStyle = h.stroke;
+      ctx.lineWidth = 2;
+
+      if (h.earType === 'cat') {
+        // 왼귀
+        ctx.beginPath();
+        ctx.moveTo(-11, -6);
+        ctx.lineTo(-13, -18);
+        ctx.lineTo(-2, -12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 오른귀
+        ctx.beginPath();
+        ctx.moveTo(11, -6);
+        ctx.lineTo(13, -18);
+        ctx.lineTo(2, -12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // 강아지 둥근 귀
+        ctx.beginPath();
+        ctx.ellipse(-13, -2, 5, 9, 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(13, -2, 5, 9, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 주인공 본체 원
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fillStyle = h.color;
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = h.stroke;
+      ctx.stroke();
+
+      // 눈 두 개
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(-4.5, -1.5, 2, 0, Math.PI * 2);
+      ctx.arc(4.5, -1.5, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 대기 중일 때 작은 이름 라벨
+      if (!isSlamming) {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.8)';
+        ctx.font = '700 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(h.name, 0, radius + 3);
+      }
+
+      ctx.restore();
+
+      // 뿅망치 내려찍기 애니메이션 (도형으로 손잡이 + 거대한 망치 머리 표현)
+      if (isSlamming) {
+        const progress = 1 - h.slamTimer / h.slamDuration; // 0(충돌 직후) -> 1(회수)
+        // 즉각 타격감: 시작 프레임부터 이미 쾅 내려친 각도에서 살짝 튕겨오름
+        const bounce = progress < 0.25 ? (progress / 0.25) * 0.15 : 0.15 * (1 - (progress - 0.25) / 0.75);
+        const angle = -0.08 - bounce;
+        const alpha = progress > 0.72 ? Math.max(0, 1 - (progress - 0.72) / 0.28) : 1;
+        const s = h.hammerScale;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(drawX + 6, drawY + 2);
+        ctx.rotate(angle);
+
+        // 손잡이
+        const handleLen = 28 * s;
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#713f12';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(0, -3.5 * s, handleLen, 7 * s, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // 거대한 뿅망치 머리 (빨간/노랑 아코디언 배럴 도형)
+        const headW = 22 * s;
+        const headH = 38 * s;
+        const headX = handleLen - 4 * s;
+        const headY = -headH * 0.5;
+
+        if (h.isPerfect) {
+          ctx.shadowColor = '#fde047';
+          ctx.shadowBlur = 16;
+        }
+
+        ctx.beginPath();
+        ctx.roundRect(headX, headY, headW, headH, 7 * s);
+        ctx.fillStyle = h.isPerfect ? '#ef4444' : '#f43f5e';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#4c0519';
+        ctx.stroke();
+
+        // 망치 양쪽 노란 띠 (뿅망치 포인트)
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(headX + 2, headY + 4 * s, headW - 4, 5 * s);
+        ctx.fillRect(headX + 2, headY + headH - 9 * s, headW - 4, 5 * s);
+
+        ctx.restore();
+      }
+    }
     ctx.restore();
   }
 
@@ -483,8 +604,17 @@ export class Renderer {
       const alpha = Math.max(0, s.life / s.maxLife);
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+
+      if (s.fillColor) {
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.fillStyle = s.fillColor;
+        ctx.fill();
+        ctx.restore();
+      }
+
       ctx.strokeStyle = s.color;
-      ctx.globalAlpha = alpha * 0.85;
+      ctx.globalAlpha = alpha * 0.92;
       ctx.lineWidth = s.lineWidth * alpha;
       ctx.stroke();
     }
@@ -501,13 +631,13 @@ export class Renderer {
       const isFlashing = enemy.hitFlashTimer > 0;
 
       if (enemy.knockbackTrailTimer > 0) {
-        const trailAlpha = (enemy.knockbackTrailTimer / 0.22) * 0.45;
-        const ghostPt = track.getPointAtDistance(enemy.distance + 12);
+        const trailAlpha = (enemy.knockbackTrailTimer / 0.26) * 0.48;
+        const ghostPt = track.getPointAtDistance(enemy.distance + 14);
         ctx.save();
         ctx.globalAlpha = trailAlpha;
         ctx.beginPath();
         ctx.arc(ghostPt.x, ghostPt.y, enemy.radius * 0.92, 0, Math.PI * 2);
-        ctx.fillStyle = '#38bdf8';
+        ctx.fillStyle = '#fde047';
         ctx.fill();
         ctx.restore();
       }
@@ -519,8 +649,8 @@ export class Renderer {
 
       ctx.lineWidth = 2;
       ctx.strokeStyle = isFlashing
-        ? '#bae6fd'
-        : (enemy.knockbackTrailTimer > 0 ? '#38bdf8' : '#24141d');
+        ? '#fef08a'
+        : (enemy.knockbackTrailTimer > 0 ? '#fde047' : '#24141d');
       ctx.stroke();
 
       if (!isFlashing) {
@@ -553,7 +683,7 @@ export class Renderer {
       if (p.isOverdriveShot) {
         ctx.save();
         ctx.shadowColor = p.isPerfectShot ? '#fde047' : '#22d3ee';
-        ctx.shadowBlur = p.isPerfectShot ? 16 : 12;
+        ctx.shadowBlur = p.isPerfectShot ? 14 : 10;
 
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);

@@ -26,8 +26,8 @@ export class Enemy {
     if (this.isDead) return;
 
     if (this.knockbackRemaining > 0.2) {
-      // 넉백 중에는 부드럽게 뒤쪽(distance 감소)으로 밀림 — 단 0 미만(스폰 지점 뒤)으로 넘어가지 않도록 클램핑
-      const pushStep = Math.min(this.knockbackRemaining, Math.max(240, this.knockbackRemaining * 9.5) * dt);
+      // 뿅망치 광역 넉백 시 묵직하고 빠르게 뒤쪽(distance 감소)으로 밀림 — 0 미만 클램핑
+      const pushStep = Math.min(this.knockbackRemaining, Math.max(420, this.knockbackRemaining * 11) * dt);
       this.distance = Math.max(0, this.distance - pushStep);
       this.knockbackRemaining = Math.max(0, this.knockbackRemaining - pushStep);
       if (this.distance === 0) {
@@ -64,9 +64,8 @@ export class Enemy {
    */
   applyKnockback(amount) {
     if (this.isDead || amount <= 0) return;
-    // 연타로 넉백이 겹쳐도 자연스럽게 누적 (단 과도한 단일 프레임 튐 방지 상한)
-    this.knockbackRemaining = Math.min(180, this.knockbackRemaining + amount);
-    this.knockbackTrailTimer = 0.22;
+    this.knockbackRemaining = Math.min(340, this.knockbackRemaining + amount);
+    this.knockbackTrailTimer = 0.26;
   }
 }
 
