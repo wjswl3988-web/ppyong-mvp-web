@@ -36,11 +36,11 @@ export const AUGMENTS = [
   },
   {
     id: 'quake',
-    name: '뿅망치 지진파',
+    name: '충격파 지진파',
     short: '지진파',
     icon: '◎',
     color: '#facc15',
-    desc: '주인공이 뿅망치를 내려찍을 때마다 이 유닛 주변에서도 추가 충격파가 터져 적을 넉백합니다.',
+    desc: '4초마다 이 유닛 주변에서 황금 충격파가 터져 주변 적에게 피해를 주고 뒤로 넉백합니다.',
   },
   {
     id: 'execute',

@@ -42,6 +42,7 @@ export class Unit {
     this.augments = [];
 
     this.fireCooldown = 0;
+    this.quakeCooldown = 4.0;
     this.aimAngle = 0;
     this.recoil = 0;
   }
@@ -127,7 +128,7 @@ export class Unit {
     this.recoil = 1;
 
     const overdrive = this.isOverdrive;
-    const isPerfectShot = overdrive && rhythm.isPerfectBoost;
+    const isPerfectShot = overdrive && rhythm && rhythm.isPerfectBoost;
     const hasSplit3 = this.hasAugment('split3');
     const hasExplosive = this.hasAugment('explosive');
     const hasLaser = this.hasAugment('laser');
@@ -234,6 +235,41 @@ export class Unit {
       if (target) {
         this.fireAt(slot, target, range, track, enemies, projectileManager, rhythm, effects, onEnemyKilled);
         this.fireCooldown = this.currentFireInterval;
+      }
+    }
+
+    // [충격파 지진파] 순수 디펜스 모드용 4초 주기 자체 충격파 & 넉백
+    const quakeStacks = this.countAugment('quake');
+    if (quakeStacks > 0) {
+      this.quakeCooldown -= dt;
+      if (this.quakeCooldown <= 0) {
+        this.quakeCooldown = 4.0;
+        const quakeRadius = 128;
+        const radiusSq = quakeRadius * quakeRadius;
+        const knockbackDist = Math.round(62 * quakeStacks * this.buffMultiplier);
+        const quakeDamage = 24 * quakeStacks;
+
+        if (effects) effects.spawnUnitQuake(slot.cx, slot.cy, quakeRadius);
+
+        for (let j = 0; j < enemies.length; j++) {
+          const e = enemies[j];
+          if (e.isDead) continue;
+          const pt = track.getPointAtDistance(e.distance);
+          const dx = pt.x - slot.cx;
+          const dy = pt.y - slot.cy;
+          if (dx * dx + dy * dy <= radiusSq) {
+            const { amount, isExecute } = this.computeDamageFor(e, quakeDamage);
+            const killed = e.takeDamage(amount);
+            if (isExecute && effects) {
+              effects.spawnFloatingText(pt.x, pt.y - 16, 'EXEC!', '#f43f5e', 12);
+            }
+            if (killed) {
+              if (onEnemyKilled) onEnemyKilled(e);
+            } else {
+              e.applyKnockback(knockbackDist, { isPerfectHammer: false });
+            }
+          }
+        }
       }
     }
   }

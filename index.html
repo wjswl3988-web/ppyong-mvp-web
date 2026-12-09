@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stage 3 · 버프 시너지 &amp; 보스전 &amp; 결과 정산 프로토타입</title>
-  <link rel="stylesheet" href="./style.css?v=stage3b" />
+  <title>Stage 3 · 순수 디펜스 밸런스 테스트</title>
+  <link rel="stylesheet" href="./style.css?v=stage3c" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- 상단 HUD -->
+    <!-- 상단 HUD (피버 게이지 임시 비활성화) -->
     <header class="top-hud">
       <div class="hud-card" id="enemy-count-card">
         <span class="hud-label">현재 적 수</span>
@@ -21,15 +21,6 @@
       <div class="hud-card gold-card">
         <span class="hud-label">보유 코인</span>
         <span class="hud-value gold-text" id="gold-value">150 G</span>
-      </div>
-      <div class="hud-card fever-card" id="fever-card">
-        <div class="fever-top">
-          <span class="hud-label">FEVER GAUGE</span>
-          <span class="fever-pct" id="fever-value">0%</span>
-        </div>
-        <div class="fever-track">
-          <div class="fever-fill" id="fever-fill"></div>
-        </div>
       </div>
     </header>
 
@@ -58,20 +49,11 @@
         </div>
       </div>
 
-      <!-- 하단 중앙 원버튼 피버/리듬 입력 버튼 -->
-      <div class="rhythm-action-wrap">
-        <button type="button" class="rhythm-hit-btn" id="btn-rhythm-hit">
-          FEVER 0% <span class="key-hint">대기</span>
-        </button>
-      </div>
-
       <!-- 디버그 테스트 버튼 (화면 구석) -->
       <div class="debug-panel">
         <button type="button" class="debug-btn gold-debug" id="btn-add-gold">+500 G</button>
         <button type="button" class="debug-btn boss-debug" id="btn-goto-boss">WAVE 5 보스 바로가기</button>
         <button type="button" class="debug-btn wave-debug" id="btn-skip-wave">웨이브 완료</button>
-        <button type="button" class="debug-btn fever-debug" id="btn-fill-fever">피버 100% 충전</button>
-        <button type="button" class="debug-btn" id="btn-mute">소리 ON</button>
         <button type="button" class="debug-btn accent" id="btn-spawn-10">+10마리 소환</button>
         <button type="button" class="debug-btn" id="btn-toggle-pause">일시정지</button>
       </div>
@@ -104,8 +86,8 @@
               <span class="summary-val" id="stat-kills">0 마리</span>
             </div>
             <div class="summary-row">
-              <span class="summary-label">피버 뿅망치 누적 타격</span>
-              <span class="summary-val" id="stat-hammers">0 회</span>
+              <span class="summary-label">최종 보유 코인</span>
+              <span class="summary-val" id="stat-gold">0 G</span>
             </div>
           </div>
           <button type="button" class="restart-btn" id="btn-restart">다시 도전하기</button>
@@ -114,6 +96,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=stage3b"></script>
+  <script type="module" src="./src/main.js?v=stage3c"></script>
 </body>
 </html>

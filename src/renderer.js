@@ -47,7 +47,7 @@ export class Renderer {
     this._drawDirectionChevrons(ctx, track);
     this._drawRangeIndicators(ctx, track, hoveredSlotId, selectedSlotId);
     this._drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId, isEquipMode, elapsedTime, buffLinks);
-    this._drawFeverAndRhythmBar(ctx, track, rhythm);
+    // 피버 게이지/비트 바는 순수 디펜스 밸런스 테스트 중 임시 비활성화
     this._drawSpawnPoint(ctx, track, elapsedTime);
     this._drawShockwaves(ctx, effects.shockwaves);
     this._drawBeams(ctx, effects.beams);

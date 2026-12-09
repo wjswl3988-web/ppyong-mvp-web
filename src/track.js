@@ -73,10 +73,9 @@ export class LoopTrack {
     const rows = 3;
 
     const innerMarginX = this.laneWidth * 0.5 + 10;
-    const innerMarginTop = this.laneWidth * 0.5 + 9;
-    // 그리드 아래쪽 비트 바 공간(최소 여유)
-    const rhythmBarReserve = Math.max(36, Math.min(44, Math.round(this.height * 0.105)));
-    const innerMarginBottom = this.laneWidth * 0.5 + rhythmBarReserve;
+    const innerMarginTop = this.laneWidth * 0.5 + 10;
+    // 피버 비트 바 임시 비활성화: 하단 여백도 균형 있게 최소화
+    const innerMarginBottom = this.laneWidth * 0.5 + 10;
 
     const innerW = Math.max(140, this.width - innerMarginX * 2);
     const innerH = Math.max(100, this.height - innerMarginTop - innerMarginBottom);
