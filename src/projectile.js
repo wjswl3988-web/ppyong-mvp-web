@@ -1,14 +1,26 @@
 /**
- * Projectile & ProjectileManager — 아군 유닛 자동 사격 투사체 모듈
+ * Projectile & ProjectileManager — 아군 유닛 자동 사격 및 오버드라이브 투사체 모듈
+ *
+ * Quest 1-3 업데이트:
+ * - isOverdriveShot 플래그 추가 (Quest 1-4에서 명중 시 넉백 분기에 바로 사용)
  */
 export class Projectile {
-  constructor({ x, y, target, damage = 35, speed = 560, radius = 5 }) {
+  constructor({
+    x,
+    y,
+    target,
+    damage = 35,
+    speed = 560,
+    radius = 5,
+    isOverdriveShot = false,
+  }) {
     this.x = x;
     this.y = y;
     this.target = target;
     this.damage = damage;
     this.speed = speed;
     this.radius = radius;
+    this.isOverdriveShot = isOverdriveShot;
     this.alive = true;
 
     this.lastTargetX = x;
@@ -33,6 +45,7 @@ export class Projectile {
     if (dist <= step + hitRadius * 0.5) {
       if (this.target && !this.target.isDead) {
         this.target.takeDamage(this.damage);
+        // Quest 1-4 확장 지점: if (this.isOverdriveShot) this.target.applyKnockback(...)
       }
       this.alive = false;
       return;

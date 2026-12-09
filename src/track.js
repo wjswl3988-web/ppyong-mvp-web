@@ -1,19 +1,18 @@
 /**
- * LoopTrack — 모서리가 둥근 직사각형 순환 트랙 + 내부 유닛 배치 슬롯 모듈
+ * LoopTrack — 모서리가 둥근 직사각형 순환 트랙 + 내부 18칸(6x3) 배치 슬롯 모듈
  *
- * 설계 포인트:
- * - 트랙 전체 둘레 길이(totalLength)를 1차원 거리(distance)로 매개변수화
- * - getPointAtDistance(distance)는 양수/음수(넉백 포함) 모두 자동 순환 처리
- * - 내부 배치 슬롯(8칸: 4x2 / 세로 2x4) 클릭·호버 히트 테스트 제공
+ * Quest 1-3 업데이트:
+ * - 내부 슬롯을 가로 6칸 × 세로 3칸 (총 18칸, S1~S18)으로 확장
+ * - 기본 사거리를 기존 대비 약 28% 축소하여 구간별 요격 전략성 확보
  */
 export class LoopTrack {
   constructor() {
     this.cx = 0;
     this.cy = 0;
-    this.width = 560;
-    this.height = 360;
-    this.cornerRadius = 56;
-    this.laneWidth = 48;
+    this.width = 620;
+    this.height = 380;
+    this.cornerRadius = 52;
+    this.laneWidth = 42;
 
     this.topStraight = 0;
     this.sideStraight = 0;
@@ -21,79 +20,85 @@ export class LoopTrack {
     this.totalLength = 1;
 
     this.slots = [];
+    this.gridBounds = { x: 0, y: 0, width: 0, height: 0 };
     this.updateLayout(800, 600);
   }
 
   /**
-   * 캔버스 크기에 맞춰 트랙과 내부 슬롯 레이아웃을 재계산
+   * 캔버스 크기에 맞춰 트랙과 내부 6x3 슬롯 레이아웃을 재계산
    */
   updateLayout(canvasWidth, canvasHeight) {
-    const isPortrait = canvasHeight > canvasWidth * 1.1;
-    const padX = Math.max(36, canvasWidth * 0.09);
-    const padYTop = Math.max(44, canvasHeight * 0.1);
-    const padYBottom = Math.max(76, canvasHeight * 0.14);
+    const isNarrow = canvasWidth < 560;
+    const padX = Math.max(24, canvasWidth * 0.065);
+    const padYTop = Math.max(38, canvasHeight * 0.08);
+    // 하단 리듬 버튼 영역 여유 확보
+    const padYBottom = Math.max(92, canvasHeight * 0.16);
 
-    const availW = Math.max(220, canvasWidth - padX * 2);
+    const availW = Math.max(260, canvasWidth - padX * 2);
     const availH = Math.max(220, canvasHeight - padYTop - padYBottom);
 
-    if (isPortrait) {
-      this.width = Math.min(availW, 440);
-      this.height = Math.min(availH, this.width * 1.38);
-      if (this.height < 280) this.height = Math.min(availH, 320);
-    } else {
-      const aspect = 1.52;
-      let w = Math.min(availW, 740);
-      let h = w / aspect;
-      if (h > availH) {
-        h = Math.min(availH, 480);
-        w = h * aspect;
-      }
-      this.width = w;
-      this.height = h;
+    // 6x3 그리드가 균형 있게 들어가도록 가로형 비율 유지
+    const aspect = isNarrow ? 1.32 : 1.56;
+    let w = Math.min(availW, 820);
+    let h = w / aspect;
+    if (h > availH) {
+      h = Math.min(availH, 520);
+      w = Math.min(availW, h * aspect);
     }
 
+    this.width = w;
+    this.height = h;
     this.cx = canvasWidth * 0.5;
     this.cy = padYTop + availH * 0.5;
 
     const minDim = Math.min(this.width, this.height);
-    this.cornerRadius = Math.round(minDim * 0.16);
-    this.laneWidth = Math.max(30, Math.min(52, Math.round(minDim * 0.125)));
+    this.cornerRadius = Math.round(minDim * 0.145);
+    this.laneWidth = Math.max(26, Math.min(46, Math.round(minDim * 0.11)));
 
     this.topStraight = Math.max(0, this.width - 2 * this.cornerRadius);
     this.sideStraight = Math.max(0, this.height - 2 * this.cornerRadius);
     this.arcLength = 0.5 * Math.PI * this.cornerRadius;
     this.totalLength = 2 * this.topStraight + 2 * this.sideStraight + 4 * this.arcLength;
 
-    this._buildInnerSlots(isPortrait);
+    this._buildInnerSlots();
   }
 
   /**
-   * 트랙 크기에 비례한 넉넉한 기본 유닛 공격 사거리 반환
+   * 트랙 크기에 비례한 기본 유닛 공격 사거리 반환
+   * (Quest 1-2의 0.43 -> 0.305로 약 29% 축소하여 구간별 요격 유도)
    */
   getDefaultUnitRange() {
-    return Math.round(Math.max(this.width, this.height) * 0.43);
+    return Math.round(Math.max(this.width, this.height) * 0.305);
   }
 
   /**
-   * 트랙 안쪽에 8개 정사각형 슬롯(가로 4x2 / 세로 2x4) 생성
+   * 트랙 안쪽에 가로 6칸 × 세로 3칸 (총 18칸) 정사각형 슬롯 생성
    */
-  _buildInnerSlots(isPortrait) {
-    const cols = isPortrait ? 2 : 4;
-    const rows = isPortrait ? 4 : 2;
+  _buildInnerSlots() {
+    const cols = 6;
+    const rows = 3;
 
-    const innerMargin = this.laneWidth * 0.5 + 22;
-    const innerW = Math.max(80, this.width - innerMargin * 2);
-    const innerH = Math.max(80, this.height - innerMargin * 2);
+    const innerMarginX = this.laneWidth * 0.5 + 18;
+    const innerMarginTop = this.laneWidth * 0.5 + 14;
+    // 그리드 아래쪽에 120 BPM 비트 바 공간 확보
+    const rhythmBarReserve = Math.max(38, Math.min(54, Math.round(this.height * 0.125)));
+    const innerMarginBottom = this.laneWidth * 0.5 + rhythmBarReserve;
 
-    const gap = Math.max(10, Math.min(18, Math.round(Math.min(innerW, innerH) * 0.06)));
+    const innerW = Math.max(120, this.width - innerMarginX * 2);
+    const innerH = Math.max(90, this.height - innerMarginTop - innerMarginBottom);
+
+    const gap = Math.max(5, Math.min(12, Math.round(Math.min(innerW, innerH) * 0.032)));
     const maxSlotW = (innerW - gap * (cols - 1)) / cols;
     const maxSlotH = (innerH - gap * (rows - 1)) / rows;
-    const slotSize = Math.max(36, Math.floor(Math.min(maxSlotW, maxSlotH, 86)));
+    const slotSize = Math.max(24, Math.floor(Math.min(maxSlotW, maxSlotH, 76)));
 
     const gridW = cols * slotSize + (cols - 1) * gap;
     const gridH = rows * slotSize + (rows - 1) * gap;
     const startX = this.cx - gridW * 0.5;
-    const startY = this.cy - gridH * 0.5;
+    const topInnerY = this.cy - this.height * 0.5 + innerMarginTop;
+    const startY = topInnerY + (innerH - gridH) * 0.5;
+
+    this.gridBounds = { x: startX, y: startY, width: gridW, height: gridH };
 
     const prevSlots = this.slots;
     const nextSlots = [];
@@ -121,9 +126,6 @@ export class LoopTrack {
     this.slots = nextSlots;
   }
 
-  /**
-   * 캔버스 좌표(x, y)에 해당하는 슬롯 반환 (없으면 null)
-   */
   getSlotAtPoint(x, y) {
     for (let i = 0; i < this.slots.length; i++) {
       const s = this.slots[i];
@@ -134,24 +136,15 @@ export class LoopTrack {
     return null;
   }
 
-  /**
-   * 슬롯 ID로 슬롯 조회
-   */
   getSlotById(slotId) {
     return this.slots[slotId] ?? null;
   }
 
-  /**
-   * 1차원 거리 값을 [0, totalLength) 범위로 정규화 (음수 넉백 포함)
-   */
   normalizeDistance(distance) {
     const len = this.totalLength;
     return ((distance % len) + len) % len;
   }
 
-  /**
-   * 거리(distance)를 받아 시계 방향 트랙 위의 (x, y) 좌표와 진행 각도(angle) 반환
-   */
   getPointAtDistance(distance) {
     let d = this.normalizeDistance(distance);
 
@@ -223,9 +216,6 @@ export class LoopTrack {
     };
   }
 
-  /**
-   * 둥근 직사각형 경로를 캔버스 컨텍스트에 생성
-   */
   tracePath(ctx) {
     const left = this.cx - this.width * 0.5;
     const top = this.cy - this.height * 0.5;

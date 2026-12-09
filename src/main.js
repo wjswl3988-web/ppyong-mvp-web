@@ -8,6 +8,8 @@ const ui = {
   enemyCountValue: document.getElementById('enemy-count-value'),
   survivalTimeValue: document.getElementById('survival-time-value'),
   pausedBadge: document.getElementById('paused-badge'),
+  btnRhythmHit: document.getElementById('btn-rhythm-hit'),
+  btnMute: document.getElementById('btn-mute'),
   btnSpawn10: document.getElementById('btn-spawn-10'),
   btnTogglePause: document.getElementById('btn-toggle-pause'),
   gameoverOverlay: document.getElementById('gameover-overlay'),

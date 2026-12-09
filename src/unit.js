@@ -1,9 +1,9 @@
 /**
- * Unit & UnitManager — 내부 슬롯 배치 아군 유닛 및 자동 사격 로직 모듈
+ * Unit & UnitManager — 내부 슬롯 배치 아군 유닛, 자동 사격 및 오버드라이브 모듈
  *
- * Quest 1-3(리듬 오버드라이브) 확장 대비:
- * - isOverdrive = false 상태 플래그 내장
- * - findTarget / fireAt 메서드 분리
+ * Quest 1-3 업데이트:
+ * - isOverdrive = true일 때 공격 속도 1.5배 (0.6s -> 0.4s)
+ * - 오버드라이브 탄환 발사 시 isOverdriveShot = true 태깅 (네온 시안 대형 탄환)
  */
 export class Unit {
   constructor(id, { slotId, fireInterval = 0.6, damage = 35 } = {}) {
@@ -12,12 +12,18 @@ export class Unit {
     this.fireInterval = fireInterval;
     this.damage = damage;
 
-    // Quest 1-3 리듬 오버드라이브 연동용 상태 플래그
     this.isOverdrive = false;
+    this.overdriveSpeedMultiplier = 1.5;
 
     this.fireCooldown = 0;
     this.aimAngle = 0;
     this.recoil = 0;
+  }
+
+  get currentFireInterval() {
+    return this.isOverdrive
+      ? this.fireInterval / this.overdriveSpeedMultiplier
+      : this.fireInterval;
   }
 
   /**
@@ -46,20 +52,22 @@ export class Unit {
   }
 
   /**
-   * 투사체 발사 (추후 오버드라이브/증강 분기점)
+   * 투사체 발사 (오버드라이브 시 강화 네온 시안 탄환 + isOverdriveShot = true)
    */
   fireAt(slot, target, track, projectileManager) {
     const targetPt = track.getPointAtDistance(target.distance);
     this.aimAngle = Math.atan2(targetPt.y - slot.cy, targetPt.x - slot.cx);
     this.recoil = 1;
 
+    const overdrive = this.isOverdrive;
     projectileManager.spawn({
       x: slot.cx,
       y: slot.cy,
       target,
       damage: this.damage,
-      speed: 560,
-      radius: 5,
+      speed: overdrive ? 680 : 560,
+      radius: overdrive ? 7.5 : 5,
+      isOverdriveShot: overdrive,
     });
   }
 
@@ -76,7 +84,7 @@ export class Unit {
       const target = this.findTarget(slot, range, enemies, track);
       if (target) {
         this.fireAt(slot, target, track, projectileManager);
-        this.fireCooldown = this.fireInterval;
+        this.fireCooldown = this.currentFireInterval;
       }
     }
   }
@@ -98,16 +106,23 @@ export class UnitManager {
     }
   }
 
-  placeUnit(slot) {
+  placeUnit(slot, isOverdriveActive = false) {
     if (!slot || slot.unit) return null;
     const unit = new Unit(this._nextId++, {
       slotId: slot.id,
       fireInterval: 0.6,
       damage: 35,
     });
+    unit.isOverdrive = isOverdriveActive;
     slot.unit = unit;
     this.units.push(unit);
     return unit;
+  }
+
+  setOverdriveAll(active) {
+    for (let i = 0; i < this.units.length; i++) {
+      this.units[i].isOverdrive = active;
+    }
   }
 
   update(dt, track, enemies, projectileManager) {

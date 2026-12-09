@@ -112,6 +112,62 @@ html, body {
   z-index: 15;
 }
 
+/* 하단 중앙 리듬 입력 버튼 */
+.rhythm-action-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 20;
+}
+
+.rhythm-hit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 26px;
+  border-radius: 999px;
+  border: 2px solid #60a5fa;
+  background: linear-gradient(180deg, #1d4ed8 0%, #1e3a8a 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.45);
+  transition: transform 0.06s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.rhythm-hit-btn:hover:not(:disabled) {
+  border-color: #93c5fd;
+  box-shadow: 0 8px 24px rgba(59, 130, 246, 0.6);
+}
+
+.rhythm-hit-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.rhythm-hit-btn.overdrive {
+  border-color: #fde047;
+  background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.75);
+}
+
+.rhythm-hit-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.key-hint {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
 /* 디버그 버튼 패널 (우측 하단) */
 .debug-panel {
   position: absolute;
@@ -255,16 +311,25 @@ html, body {
     font-size: 18px;
   }
 
+  .rhythm-action-wrap {
+    bottom: 58px;
+  }
+
+  .rhythm-hit-btn {
+    padding: 11px 22px;
+    font-size: 14px;
+  }
+
   .debug-panel {
-    right: 12px;
-    bottom: 12px;
-    left: 12px;
-    justify-content: flex-end;
+    right: 10px;
+    bottom: 10px;
+    left: 10px;
+    justify-content: center;
   }
 
   .debug-btn {
-    padding: 10px 12px;
-    font-size: 12px;
+    padding: 8px 10px;
+    font-size: 11px;
   }
 
   .gameover-modal {

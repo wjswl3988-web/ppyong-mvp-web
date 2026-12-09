@@ -2,10 +2,11 @@ import { LoopTrack } from './track.js';
 import { EnemyManager } from './enemy.js';
 import { UnitManager } from './unit.js';
 import { ProjectileManager } from './projectile.js';
+import { RhythmEngine } from './rhythm.js';
 import { Renderer } from './renderer.js';
 
 /**
- * Game — Quest 1-2 메인 게임 루프, 슬롯 배치/선택, 자동 사격, UI 바인딩 컨트롤러
+ * Game — Quest 1-3 메인 게임 루프, 18칸 슬롯 배치, 120 BPM 리듬 & 오버드라이브 컨트롤러
  */
 export class Game {
   constructor({ canvas, ui }) {
@@ -24,6 +25,12 @@ export class Game {
     });
     this.unitManager = new UnitManager();
     this.projectileManager = new ProjectileManager();
+    this.rhythm = new RhythmEngine({
+      bpm: 120,
+      overdriveDuration: 3.5,
+      perfectWindow: 0.085,
+      goodWindow: 0.165,
+    });
     this.renderer = new Renderer(canvas);
 
     this.state = 'running'; // 'running' | 'paused' | 'gameover'
@@ -45,7 +52,37 @@ export class Game {
     };
   }
 
+  _handleRhythmHit() {
+    if (this.state !== 'running') return;
+    this.rhythm.triggerHit();
+    this.unitManager.setOverdriveAll(this.rhythm.isOverdrive);
+    this._syncHud();
+    this._renderFrame();
+  }
+
   _bindEvents() {
+    // Spacebar 리듬 입력
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (e.repeat) return;
+        this._handleRhythmHit();
+      }
+    });
+
+    // 화면 하단 [RHYTHM HIT] 버튼
+    this.ui.btnRhythmHit.addEventListener('click', () => {
+      this._handleRhythmHit();
+    });
+
+    // 사운드 음소거 토글
+    if (this.ui.btnMute) {
+      this.ui.btnMute.addEventListener('click', () => {
+        const muted = this.rhythm.toggleMute();
+        this.ui.btnMute.textContent = muted ? '소리 OFF' : '소리 ON';
+      });
+    }
+
     // 슬롯 호버 (사거리 미리보기)
     this.canvas.addEventListener('mousemove', (e) => {
       const pt = this._getCanvasPoint(e.clientX, e.clientY);
@@ -62,6 +99,8 @@ export class Game {
     // 슬롯 클릭 (빈 슬롯 -> 유닛 배치 / 배치된 슬롯 -> 사거리 선택 토글)
     this.canvas.addEventListener('click', (e) => {
       if (this.state === 'gameover') return;
+      this.rhythm.unlockAudio();
+
       const pt = this._getCanvasPoint(e.clientX, e.clientY);
       const slot = this.track.getSlotAtPoint(pt.x, pt.y);
 
@@ -71,7 +110,7 @@ export class Game {
       }
 
       if (!slot.unit) {
-        this.unitManager.placeUnit(slot);
+        this.unitManager.placeUnit(slot, this.rhythm.isOverdrive);
         this.selectedSlotId = slot.id;
       } else {
         this.selectedSlotId = this.selectedSlotId === slot.id ? null : slot.id;
@@ -122,6 +161,9 @@ export class Game {
 
       if (this.state === 'running') {
         this.survivalTime += dt;
+        this.rhythm.update(dt);
+        this.unitManager.setOverdriveAll(this.rhythm.isOverdrive);
+
         this.enemyManager.update(dt, this.track, this.survivalTime);
         this.unitManager.update(dt, this.track, this.enemyManager.enemies, this.projectileManager);
         this.projectileManager.update(dt, this.track);
@@ -141,6 +183,7 @@ export class Game {
     this.enemyManager.reset();
     this.unitManager.reset(this.track);
     this.projectileManager.reset();
+    this.rhythm.reset();
     this.survivalTime = 0;
     this.hoveredSlotId = null;
     this.selectedSlotId = null;
@@ -185,6 +228,8 @@ export class Game {
     this.ui.btnTogglePause.classList.toggle('active', isPaused);
     this.ui.btnTogglePause.disabled = isGameOver;
     this.ui.btnSpawn10.disabled = isGameOver;
+    this.ui.btnRhythmHit.disabled = isGameOver || isPaused;
+    this.ui.btnRhythmHit.classList.toggle('overdrive', this.rhythm.isOverdrive);
 
     this.ui.gameoverOverlay.classList.toggle('hidden', !isGameOver);
     if (isGameOver) {
@@ -198,6 +243,7 @@ export class Game {
       this.track,
       this.enemyManager.enemies,
       this.projectileManager.projectiles,
+      this.rhythm,
       {
         elapsedTime: this.survivalTime,
         enemyLimit: this.ENEMY_LIMIT,
