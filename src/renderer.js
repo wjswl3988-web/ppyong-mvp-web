@@ -337,34 +337,33 @@ export class Renderer {
         const pos = formation[m] || formation[0];
         const mx = slot.cx + pos.ox;
         const my = slot.cy + pos.oy;
-        const bounceY = unit.isGoldSupporter
+
+        // 전용 프레임 시트가 있는 유닛은 코드 기반 흔들림/바운스를 완전히 비활성화 (제자리 묵직하게 고정)
+        const bounceY = !fiveSheet && unit.isGoldSupporter
           ? -Math.abs(Math.sin(elapsedTime * Math.PI * 2 + m * 0.7)) * 3
           : 0;
 
-        // 5단계 전투 상태에 따른 프로시저럴 포즈 (시트 없는 일반 캐릭터 연동)
+        // 5단계 전투 상태에 따른 프로시저럴 포즈 (시트 없는 일반 캐릭터에만 적용)
         let sx = 1;
         let sy = 1;
         let poseOffsetY = 0;
         let poseTilt = 0;
         if (!fiveSheet) {
-          if (fsm.state === COMBAT_STATE.ALERT || fsm.state === COMBAT_STATE.STAND_DOWN) {
+          if (fsm.state === COMBAT_STATE.ALERT) {
             poseOffsetY = -3;
             sx = 0.96;
             sy = 1.06;
           } else if (fsm.state === COMBAT_STATE.LOAD) {
-            // 앉아서 장전/준비 자세
             poseOffsetY = 2.5;
             sx = 1.08;
             sy = 0.88;
             poseTilt = -0.06;
           } else if (fsm.state === COMBAT_STATE.AIM) {
-            // 조준 자세
             poseOffsetY = 1.5;
             sx = 1.04;
             sy = 0.93;
             poseTilt = 0.05;
           } else if (fsm.state === COMBAT_STATE.FIRE) {
-            // 발사 반동
             const k = fsm.recoil;
             sx = 1 + k * 0.14;
             sy = 1 - k * 0.08;
@@ -378,7 +377,7 @@ export class Renderer {
         ctx.translate(mx, my + bounceY + poseOffsetY);
 
         if (fiveSheet) {
-          // 5프레임 가로 시트 (3200x420 -> 칸당 640x420) 정확한 프레임 슬라이싱
+          // 5프레임 가로 시트 (3200x420 -> 칸당 640x420): 제자리 고정, 코드 흔들림 없음
           const fw = fiveSheet.width / 5;
           const fh = fiveSheet.height;
           const frameIdx = fsm.frameIndex;
@@ -388,8 +387,8 @@ export class Renderer {
           const dw = fw * sc;
           const dh = fh * sc;
 
-          // 도베르만 시트는 왼쪽 조준 기준 -> 오른쪽 조준 시 좌우 반전
-          if (facingRight && frameIdx >= 2) {
+          // 4번(조준)·5번(발사) 프레임만 타겟 좌우 방향에 맞춰 정렬
+          if (facingRight && frameIdx >= 3) {
             ctx.scale(-1, 1);
           }
           ctx.drawImage(fiveSheet, frameIdx * fw, 0, fw, fh, -dw * 0.5, -dh * 0.5, dw, dh);
