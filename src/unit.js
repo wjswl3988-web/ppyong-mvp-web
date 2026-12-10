@@ -110,6 +110,7 @@ export class Unit {
   get speedBuffMultiplier() {
     let mult = 1 + this.adjacentSupporterStacks * SUPPORTER_SPEED_PER_STACK;
     if (this.tempSpeedTimer > 0) mult += this.tempSpeedBonus;
+    if (this.generalSpeedBonus > 0) mult += this.generalSpeedBonus;
     // 도베르만 야쿠자 이레즈미: 처치 10마리당 공속 +1% 영구 증가
     if (this.defId === 'dog_doberman_yakuza' && this.killCount > 0) {
       mult += Math.floor(this.killCount / 10) * 0.01;
@@ -196,16 +197,16 @@ export class Unit {
     const hasLaser = this.hasAugment('laser');
     const hasExecute = this.hasAugment('execute');
 
-    // 특수 선형 관통 신화 스킬 (아즈텍 투창 / 조선 대장군 초승달 검기 / 메카 관통 레이저)
+    // 특수 선형 관통 스킬 (아즈텍 투창 / [초월] 백구 조선 대장군 일월 참격 / 메카 관통 레이저)
     if (this.defId === 'dog_baekgu_general') {
       firePiercingSkillBeam({
         unit: this,
         originX,
         originY,
         angle: aimAngle,
-        length: 920,
-        color: '#38bdf8',
-        width: 14,
+        length: 1400,
+        color: '#facc15',
+        width: 24,
         ignoreArmorRatio: 1.0,
         enemies,
         track,
@@ -634,8 +635,18 @@ export class UnitManager {
     this.buffLinks = [];
     if (!track) return;
 
+    const hasBaekguGeneral = this.units.some((u) => u.defId === 'dog_baekgu_general');
+
     for (const u of this.units) {
       u.adjacentSupporterStacks = 0;
+      // [초월] 백구(조선 대장군) 패시브 — 대장군의 위엄: 모든 개야치 아군 공속 +25%, 치피 +30%
+      if (hasBaekguGeneral && (u.side === 'dog' || u.side === 'both')) {
+        u.generalSpeedBonus = 0.25;
+        u.generalCritDmgBonus = 0.30;
+      } else {
+        u.generalSpeedBonus = 0;
+        u.generalCritDmgBonus = 0;
+      }
     }
 
     const slotByRC = new Map();

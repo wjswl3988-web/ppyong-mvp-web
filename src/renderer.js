@@ -237,7 +237,7 @@ export class Renderer {
       }
       ctx.fill();
 
-      // 테두리 색상 (등급별: 일반 회색 / 희귀 파랑 / 영웅 보라 / 전설 주황 / 신화 금색·무지개)
+      // 테두리 색상 (등급별: 일반 회색 / 희귀 파랑 / 영웅 보라 / 전설 주황 / 신화 금색·무지개 / 초월 적황금 오라)
       if (unit) {
         ctx.setLineDash([]);
         if (isDragTarget) {
@@ -246,6 +246,31 @@ export class Renderer {
         } else if (isEquipTarget) {
           ctx.strokeStyle = isHovered ? '#fde047' : `rgba(253, 224, 71, ${0.55 + equipPulse * 0.45})`;
           ctx.lineWidth = 2.8;
+        } else if (unit.grade === 'transcendent') {
+          const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 5.2);
+          ctx.save();
+          ctx.shadowColor = '#ff3b30';
+          ctx.shadowBlur = 14 + pulse * 10;
+          const grad = ctx.createLinearGradient(x, y, x + size, y + size);
+          const shift = (elapsedTime * 0.85) % 1;
+          grad.addColorStop(0, '#facc15');
+          grad.addColorStop((0.35 + shift) % 1, '#ff3b30');
+          grad.addColorStop((0.70 + shift) % 1, '#fbbf24');
+          grad.addColorStop(1, '#ef4444');
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = isSelected ? 4.2 : 3.4;
+          ctx.stroke();
+          // 바깥쪽 맥동 황금-적색 오라 링
+          ctx.beginPath();
+          ctx.roundRect(x - 3 - pulse * 2, y - 3 - pulse * 2, size + 6 + pulse * 4, size + 6 + pulse * 4, r + 3);
+          ctx.strokeStyle = `rgba(250, 204, 21, ${0.35 + pulse * 0.45})`;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.restore();
+          ctx.beginPath();
+          ctx.roundRect(x, y, size, size, r);
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 1.4;
         } else if (unit.grade === 'mythic') {
           const grad = ctx.createLinearGradient(x, y, x + size, y + size);
           const shift = (elapsedTime * 0.6) % 1;
@@ -382,7 +407,22 @@ export class Renderer {
         ctx.save();
         ctx.translate(mx, my + bounceY + poseOffsetY);
 
-        if (fiveSheet) {
+        if (unit.defId === 'cross_tagteam_champ') {
+          // 무패의 태그팀 챔피언: 치즈냥이(챔피언 복서) + 프렌치불독(챔피언 복서) 2인 태그팀 나란히 렌더링
+          const catSp = getUnitSprite('cat_exotic_champ');
+          const dogSp = getUnitSprite('dog_bulldog_champ');
+          const box = size * 0.56;
+          ctx.rotate(poseTilt);
+          ctx.scale(sx, sy);
+          if (catSp) {
+            const sc1 = Math.min(box / catSp.width, box / catSp.height);
+            ctx.drawImage(catSp, -size * 0.21 - (catSp.width * sc1) * 0.5, -(catSp.height * sc1) * 0.5, catSp.width * sc1, catSp.height * sc1);
+          }
+          if (dogSp) {
+            const sc2 = Math.min(box / dogSp.width, box / dogSp.height);
+            ctx.drawImage(dogSp, size * 0.21 - (dogSp.width * sc2) * 0.5, -(dogSp.height * sc2) * 0.5, dogSp.width * sc2, dogSp.height * sc2);
+          }
+        } else if (fiveSheet) {
           // 5프레임 가로 시트 (3200x420 -> 칸당 640x420): 제자리 고정, 코드 흔들림 없음
           const fw = fiveSheet.width / 5;
           const fh = fiveSheet.height;
@@ -440,12 +480,13 @@ export class Renderer {
         ctx.restore();
       }
 
-      // 좌상단: 진영 미니 아이콘 (고양이/강아지)
+      // 좌상단: 진영 미니 아이콘 (고양이/강아지/공용)
       if (size >= 38) {
         ctx.font = `${size < 52 ? 10 : 11}px sans-serif`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        ctx.fillText(unit.side === 'cat' ? '🐱' : '🐶', x + 3, y + 3);
+        const sideIcon = unit.side === 'cat' ? '🐱' : (unit.side === 'both' ? '⚡' : '🐶');
+        ctx.fillText(sideIcon, x + 3, y + 3);
       }
 
       // 우상단: 골드 서포터 마크 또는 인접 버프 수치

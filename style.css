@@ -1297,3 +1297,18 @@ html, body {
     font-size: 32px;
   }
 }
+
+/* ===== 초월(Transcendent) 등급 붉은빛 감도는 황금 오라 스타일 ===== */
+.grade-tag.grade-transcendent {
+  background: linear-gradient(135deg, #facc15 0%, #ff3b30 55%, #fbbf24 100%) !important;
+  color: #180808;
+  font-weight: 900;
+  box-shadow: 0 0 10px rgba(255, 59, 48, 0.7), 0 0 14px rgba(250, 204, 21, 0.55);
+}
+
+.codex-card.is-transcendent,
+.augment-card.is-transcendent {
+  border-color: #ff4d4f !important;
+  background: linear-gradient(145deg, rgba(220, 38, 38, 0.22), rgba(250, 204, 21, 0.16)) !important;
+  box-shadow: 0 0 16px rgba(255, 59, 48, 0.45), inset 0 0 12px rgba(250, 204, 21, 0.22);
+}

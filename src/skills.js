@@ -41,7 +41,7 @@ export function applyUnitSkillOnHit({
   let dmg = baseDamage;
   let ignoreArmorRatio = 0;
   let critChance = unit.tempCritBonus > 0 ? unit.tempCritBonus : 0;
-  let critMult = 1.75;
+  let critMult = 1.75 + (unit.generalCritDmgBonus || 0);
   let isCrit = false;
   let executeKill = false;
   let extraTag = null;
@@ -307,9 +307,41 @@ export function applyUnitSkillOnHit({
 
     case 'dog_baekgu_general':
       ignoreArmorRatio = 1.0;
+      target.applyArmorShred(50, 0, true);
       if (target.isBoss) {
-        dmg += target.maxHp * 0.12;
-        extraTag = { text: '대장군 일섬!', color: '#fde047' };
+        dmg += target.maxHp * 0.15;
+        extraTag = { text: '일월 참격!', color: '#facc15' };
+      }
+      break;
+
+    case 'cross_tagteam_champ':
+      // 챔피언의 투지: 보스 타격 시 기절 대신 최대 체력 8% 고정 추가 피해 + 3초 받피증 +15%
+      if (target.isBoss) {
+        target.applyVulnerability(0.15, 3.0);
+        const bossTrueDmg = target.maxHp * 0.08;
+        const k = target.takeDamage(bossTrueDmg, { ignoreArmorRatio: 1.0 });
+        if (k && onEnemyKilled) onEnemyKilled(target, unit);
+        extraTag = { text: '챔피언의 투지!', color: '#fb923c' };
+      }
+      // 원투 어퍼컷 콤보: 4타마다 전방 좁은 범위 1.5초 확정 광역 기절 + 충격파 범위 피해
+      if (unit.hitCounter % 4 === 0) {
+        if (effects) effects.spawnUnitQuake(hitX, hitY, 102);
+        extraTag = { text: '원투 어퍼컷!', color: '#facc15' };
+        _forEnemiesInRadius(hitX, hitY, 102, enemies, track, (e) => {
+          if (e.isBoss) {
+            e.applyVulnerability(0.15, 3.0);
+            if (e !== target) {
+              const k = e.takeDamage(e.maxHp * 0.08, { ignoreArmorRatio: 1.0 });
+              if (k && onEnemyKilled) onEnemyKilled(e, unit);
+            }
+          } else {
+            e.applyStun(1.5);
+          }
+          if (e !== target) {
+            const k = e.takeDamage(dmg * 0.85);
+            if (k && onEnemyKilled) onEnemyKilled(e, unit);
+          }
+        });
       }
       break;
 
@@ -379,8 +411,12 @@ export function firePiercingSkillBeam({
     const th = e.radius + width * 0.65;
     if (dSq <= th * th) {
       let dmg = unit.damage;
-      if (unit.defId === 'dog_baekgu_general' && e.isBoss) {
-        dmg += e.maxHp * 0.12;
+      if (unit.defId === 'dog_baekgu_general') {
+        e.applyArmorShred(50, 0, true);
+        if (e.isBoss) {
+          dmg += e.maxHp * 0.15;
+          if (effects) effects.spawnFloatingText(pt.x, pt.y - 24, '일월 참격!', '#facc15', 13);
+        }
       } else if (unit.defId === 'cat_savannah_aztec' && unit.killCount > 0) {
         dmg *= 1 + Math.floor(unit.killCount / 10) * 0.01;
       }

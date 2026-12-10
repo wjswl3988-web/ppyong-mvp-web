@@ -1,5 +1,5 @@
 /**
- * roster.js — 42종 캐릭터(고양이 22 + 강아지 20) 5등급 데이터, 크로스 합체 신화/전설 레시피 & 스프라이트 로더
+ * roster.js — 43종 캐릭터(고양이 22 + 강아지 20 + 공용 태그팀 1) 6등급(일반~초월) 데이터, 크로스 합체 레시피 & 스프라이트 로더
  */
 
 export const GRADES = {
@@ -57,6 +57,18 @@ export const GRADES = {
     baseDamage: 295,
     baseInterval: 0.35,
     sellPerUnit: 400,
+  },
+  transcendent: {
+    id: 'transcendent',
+    label: '초월',
+    color: '#ff4d4f',
+    goldColor: '#facc15',
+    bg: 'rgba(220, 38, 38, 0.28)',
+    maxStack: 1,
+    nextGrade: null,
+    baseDamage: 590,
+    baseInterval: 0.18,
+    sellPerUnit: 800,
   },
 };
 
@@ -139,10 +151,34 @@ export const UNIT_ROSTER = [
   def('dog_doberman_yakuza', '도베르만(야쿠자 이레즈미)', 'legendary', 'dog', '기관단총 3점사 + 처치 10마리당 공속 +1% 영구 증가', { damage: 175, fireInterval: 0.42 }),
   def('dog_husky_viking', '허스키(얼음 바이킹)', 'legendary', 'dog', '부채꼴 광역 빙결 파동(1.5초) + 빙결 대상 폭딜', { damage: 205, fireInterval: 0.40 }),
 
-  // 신화 (3종)
+  // 신화 (2종)
   def('dog_collie_mecha', '보더콜리(레드&골드 메카)', 'mythic', 'dog', '유도 미사일 폭격 + 관통 레이저(방어력 50% 무시)', { damage: 300, fireInterval: 0.36 }),
-  def('dog_baekgu_general', '백구(조선 대장군)', 'mythic', 'dog', '화면 끝까지 관통하는 초승달 검기 + 보스 최대 체력 12% 고정 피해', { damage: 295, fireInterval: 0.36 }),
   def('dog_sigor_sheriff', '시고르자브종(서부 보안관)', 'mythic', 'dog', '7연쇄 초고속 도탄 + 보스 현상수배(받는 피해 +30%, 처치 시 +50G)', { damage: 270, fireInterval: 0.30 }),
+
+  // 초월 (1종 — 개야치 파 최종 병기)
+  def(
+    'dog_baekgu_general',
+    '백구(조선 대장군)',
+    'transcendent',
+    'dog',
+    '일월 참격(전맵 관통 황금 검기·방깎 -50 영구·보스 최대체력 15% 고정피해) + 대장군의 위엄(개야치 공속 +25%, 치피 +30%)',
+    { damage: 590, fireInterval: 0.18, rangeMult: 4.5 },
+  ),
+
+  // ===== ⚡ 양 진영 공용 크로스 전설 (1종) =====
+  def(
+    'cross_tagteam_champ',
+    '무패의 태그팀 챔피언',
+    'legendary',
+    'both',
+    '원투 어퍼컷(4타마다 1.5초 확정 광역 기절+충격파) / 보스 타격 시 최대체력 8% 고정피해 + 3초 받피증 +15%',
+    {
+      damage: 215,
+      fireInterval: 0.36,
+      spritePath: './assets/units/cat_exotic_champ.png',
+      duoSprites: ['cat_exotic_champ', 'dog_bulldog_champ'],
+    },
+  ),
 ];
 
 export const UNIT_MAP = Object.fromEntries(UNIT_ROSTER.map((u) => [u.id, u]));
@@ -153,27 +189,41 @@ export const UNITS_BY_GRADE = {
   epic: UNIT_ROSTER.filter((u) => u.grade === 'epic'),
   legendary: UNIT_ROSTER.filter((u) => u.grade === 'legendary'),
   mythic: UNIT_ROSTER.filter((u) => u.grade === 'mythic'),
+  transcendent: UNIT_ROSTER.filter((u) => u.grade === 'transcendent'),
 };
 
 /**
- * 확정 조합 레시피 (자체 조합 + 타 진영 용병 크로스 합체 신화/전설)
+ * 확정 조합 레시피 (자체 조합 + 타 진영 용병 크로스 합체 초월/신화/전설)
  */
 export const RECIPES = [
-  // ===== 용병 크로스 합체 신화 (7종) & 전설 (1종) =====
+  // ===== 초월 (1종) =====
+  {
+    resultId: 'dog_baekgu_general',
+    cross: true,
+    ingredients: [
+      { id: 'dog_baekgu', count: 1 },
+      { id: 'dog_doberman_yakuza', count: 1 },
+      { id: 'cat_savannah_base', count: 1 },
+    ],
+  },
+
+  // ===== 양 진영 공용 크로스 전설 (1종) =====
+  {
+    resultId: 'cross_tagteam_champ',
+    cross: true,
+    ingredients: [
+      { id: 'cat_exotic_champ', count: 1 },
+      { id: 'dog_bulldog_champ', count: 1 },
+    ],
+  },
+
+  // ===== 용병 크로스 합체 신화 (6종) & 전설 (1종) =====
   {
     resultId: 'cat_savannah_aztec',
     cross: true,
     ingredients: [
       { id: 'dog_baekgu', count: 1 },
       { id: 'cat_savannah_base', count: 1 },
-    ],
-  },
-  {
-    resultId: 'dog_baekgu_general',
-    cross: true,
-    ingredients: [
-      { id: 'cat_savannah_base', count: 1 },
-      { id: 'dog_baekgu', count: 1 },
     ],
   },
   {
@@ -300,32 +350,69 @@ export function rollSummonUnitDef(faction = 'dog') {
 }
 
 /**
- * 5웨이브 보스 처치 보상: 타 진영 용병 3종 무작위 추첨 (중복 없음, 크로스 재료 포함 희귀/영웅/일반 풀)
+ * 5웨이브 보스 처치 보상: 타 진영 용병 3종 무작위 추첨 (리롤 없음, 영웅 75% / 전설 25%)
  */
+const MERC_POOLS = {
+  cat: {
+    epic: [
+      'cat_exotic_champ',
+      'cat_rusblue_ice',
+      'cat_persian',
+      'cat_sphynx_shaman',
+      'cat_mainecoon_base',
+      'cat_savannah_base',
+    ],
+    legendary: ['cat_rusblue_empress', 'cat_mainecoon_cannon'],
+  },
+  dog: {
+    epic: [
+      'dog_bulldog_champ',
+      'dog_baekgu',
+      'dog_collie_lab',
+      'dog_husky_base',
+      'dog_doberman_base',
+    ],
+    legendary: ['dog_doberman_yakuza', 'dog_husky_viking'],
+  },
+};
+
 export function rollOppositeMercenaries(myFaction, count = 3) {
   const opp = myFaction === 'cat' ? 'dog' : 'cat';
-  const pool = UNIT_ROSTER.filter(
-    (u) => u.side === opp && (u.grade === 'common' || u.grade === 'rare' || u.grade === 'epic'),
-  );
-  const shuffled = [...pool];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  const pools = MERC_POOLS[opp];
+  const epicLeft = pools.epic.map((id) => UNIT_MAP[id]).filter(Boolean);
+  const legLeft = pools.legendary.map((id) => UNIT_MAP[id]).filter(Boolean);
+
+  const picked = [];
+  for (let i = 0; i < count; i++) {
+    let bucket;
+    const wantLeg = Math.random() < 0.25;
+    if (wantLeg && legLeft.length > 0) {
+      bucket = legLeft;
+    } else if (epicLeft.length > 0) {
+      bucket = epicLeft;
+    } else if (legLeft.length > 0) {
+      bucket = legLeft;
+    } else {
+      break;
+    }
+    const idx = Math.floor(Math.random() * bucket.length);
+    picked.push(bucket.splice(idx, 1)[0]);
   }
-  return shuffled.slice(0, count);
+  return picked;
 }
 
 export function getUnitsByFaction(faction) {
-  return UNIT_ROSTER.filter((u) => u.side === faction);
+  return UNIT_ROSTER.filter((u) => u.side === faction || u.side === 'both');
 }
 
 /**
  * 현재 진영의 조합 도감:
- * - 같은 진영 자체 조합 + 현재 진영 유닛을 주력으로 쓰는 크로스 합체 레시피 노출
+ * - 같은 진영 자체 조합 + 양 진영 공용 조합 + 현재 진영 유닛을 주력으로 쓰는 크로스 합체 레시피 노출
  */
 export function getRecipesForFaction(faction) {
   return RECIPES.filter((r) => {
     const res = UNIT_MAP[r.resultId];
+    if (res?.side === 'both') return true;
     if (!r.cross) return res?.side === faction;
     return res?.side === faction || r.ingredients.some((ing) => UNIT_MAP[ing.id]?.side === faction);
   });

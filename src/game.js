@@ -155,18 +155,18 @@ export class Game {
 
   _renderMercCards() {
     const oppLabel = this.faction === 'cat' ? '🐶 강아지 진영 용병' : '🐱 고양이 진영 용병';
-    this.ui.mercTitle.textContent = `BOSS 처치 보상 · ${oppLabel} 영입`;
+    this.ui.mercTitle.textContent = `BOSS 처치 보상 · ${oppLabel} 영입 (영웅 75% / 전설 25%)`;
     this.ui.mercCards.innerHTML = '';
 
     for (const u of this.mercOffers) {
       const g = GRADES[u.grade];
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'augment-card merc-card';
+      btn.className = `augment-card merc-card${u.grade === 'transcendent' ? ' is-transcendent' : ''}`;
       btn.style.setProperty('--aug-color', g.color);
       btn.innerHTML = `
         <img class="merc-img" src="${u.spritePath}" alt="${u.name}" onerror="this.style.display='none'" />
-        <div class="aug-name"><span class="grade-tag" style="background:${g.color}">${g.label}</span> ${u.name}</div>
+        <div class="aug-name"><span class="grade-tag grade-${u.grade}" style="background:${g.color}">${g.label}</span> ${u.name}</div>
         <div class="aug-desc">${u.skillDesc}</div>
         <div class="aug-cta">용병 영입하기</div>
       `;
@@ -493,6 +493,7 @@ export class Game {
       const card = document.createElement('div');
       card.className = `codex-item${canCraft ? ' ready' : ''}`;
       card.style.setProperty('--grade-color', g.color);
+      if (resDef.grade === 'transcendent') card.classList.add('is-transcendent');
 
       const ingHtml = r.ingredients
         .map((ing) => {
@@ -510,7 +511,7 @@ export class Game {
           <img src="${resDef.spritePath}" alt="${resDef.name}" onerror="this.style.display='none'" />
           <div class="codex-meta">
             <div class="codex-title">
-              <span class="grade-tag" style="background:${g.color}">${g.label}</span>
+              <span class="grade-tag grade-${resDef.grade}" style="background:${g.color}">${g.label}</span>
               ${crossTag}
               ${resDef.name}
             </div>
@@ -996,10 +997,11 @@ export class Game {
         ? ` · ${u.augments.map((id) => AUGMENT_MAP[id]?.short || id).join('·')}`
         : '';
       const buffStr = u.adjacentSupporterStacks > 0 ? ` · 공속+${u.adjacentSupporterStacks * 25}%` : '';
+      const genStr = u.generalSpeedBonus > 0 ? ' · 대장군(공속+25%·치피+30%)' : '';
       const supStr = u.isGoldSupporter ? ` · 웨이브+${u.stack * 15}G` : '';
 
       this.ui.unitInfoText.textContent =
-        `[${g.label}] ${u.name} x${u.stack}${buffStr}${supStr}${augStr} | ${u.skillDesc}`;
+        `[${g.label}] ${u.name} x${u.stack}${buffStr}${genStr}${supStr}${augStr} | ${u.skillDesc}`;
       this.ui.btnSynthUnit.classList.toggle('hidden', !u.canRandomSynthesize || isMercMakeRoom);
       if (u.canRandomSynthesize) {
         const nextLabel = GRADES[g.nextGrade].label;
