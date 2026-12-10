@@ -314,7 +314,8 @@ export function applyUnitSkillOnHit({
       }
       break;
 
-    case 'cross_tagteam_champ':
+    case 'cat_cheese_double_champ':
+    case 'dog_bulldog_double_champ':
       // 챔피언의 투지: 보스 타격 시 기절 대신 최대 체력 8% 고정 추가 피해 + 3초 받피증 +15%
       if (target.isBoss) {
         target.applyVulnerability(0.15, 3.0);

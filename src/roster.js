@@ -115,9 +115,10 @@ export const UNIT_ROSTER = [
   def('cat_mainecoon_base', '메인쿤(기본)', 'epic', 'cat', '거구 어깨빵으로 전방 넉백 및 15% 확률 기절', { damage: 88 }),
   def('cat_savannah_base', '사바나캣(기본)', 'epic', 'cat', '지그재그 할퀴기로 중첩 출혈 부여', { fireInterval: 0.44 }),
 
-  // 전설 (2종)
+  // 전설 (3종)
   def('cat_mainecoon_cannon', '메인쿤(붕어빵 대포)', 'legendary', 'cat', '착탄 대형 폭발(AoE) + 1.5초 광역 기절 및 강넉백', { damage: 215, fireInterval: 0.44 }),
   def('cat_rusblue_empress', '러시안블루(설원의 냉기 여제)', 'legendary', 'cat', '공중 부양 · 얼음 폭풍 광역 둔화 + 3초마다 광역 빙결(1.5초)', { damage: 185, fireInterval: 0.42, isLevitating: true }),
+  def('cat_cheese_double_champ', '치즈냥이(무패의 태그팀 챔피언)', 'legendary', 'cat', '원투 어퍼컷(4타마다 1.5초 확정 광역 기절+충격파) / 보스 타격 시 최대체력 8% 고정피해 + 3초 받피증 +15%', { damage: 215, fireInterval: 0.36 }),
 
   // 신화 (4종)
   def('cat_savannah_aztec', '사바나캣(아즈텍 전사)', 'mythic', 'cat', '관통 황금 투창 + 처치 10마리당 공격력 +1% 영구 증가', { damage: 270, fireInterval: 0.36 }),
@@ -147,9 +148,10 @@ export const UNIT_ROSTER = [
   def('dog_collie_lab', '보더콜리(공대생)', 'epic', 'dog', '산성 플라스크 투척, 범위 내 방어력 -22 및 이속 -15%'),
   def('dog_doberman_base', '도베르만(기본)', 'epic', 'dog', '바주카포 닥스훈트 로켓 발사, 착탄 소형 폭발 및 미세 넉백', { damage: 90 }),
 
-  // 전설 (2종)
+  // 전설 (3종)
   def('dog_doberman_yakuza', '도베르만(야쿠자 이레즈미)', 'legendary', 'dog', '기관단총 3점사 + 처치 10마리당 공속 +1% 영구 증가', { damage: 175, fireInterval: 0.42 }),
   def('dog_husky_viking', '허스키(얼음 바이킹)', 'legendary', 'dog', '부채꼴 광역 빙결 파동(1.5초) + 빙결 대상 폭딜', { damage: 205, fireInterval: 0.40 }),
+  def('dog_bulldog_double_champ', '프렌치불독(무패의 태그팀 챔피언)', 'legendary', 'dog', '원투 어퍼컷(4타마다 1.5초 확정 광역 기절+충격파) / 보스 타격 시 최대체력 8% 고정피해 + 3초 받피증 +15%', { damage: 215, fireInterval: 0.36 }),
 
   // 신화 (2종)
   def('dog_collie_mecha', '보더콜리(레드&골드 메카)', 'mythic', 'dog', '유도 미사일 폭격 + 관통 레이저(방어력 50% 무시)', { damage: 300, fireInterval: 0.36 }),
@@ -163,21 +165,6 @@ export const UNIT_ROSTER = [
     'dog',
     '일월 참격(전맵 관통 황금 검기·방깎 -50 영구·보스 최대체력 15% 고정피해) + 대장군의 위엄(개야치 공속 +25%, 치피 +30%)',
     { damage: 590, fireInterval: 0.18, rangeMult: 4.5 },
-  ),
-
-  // ===== ⚡ 양 진영 공용 크로스 전설 (1종) =====
-  def(
-    'cross_tagteam_champ',
-    '무패의 태그팀 챔피언',
-    'legendary',
-    'both',
-    '원투 어퍼컷(4타마다 1.5초 확정 광역 기절+충격파) / 보스 타격 시 최대체력 8% 고정피해 + 3초 받피증 +15%',
-    {
-      damage: 215,
-      fireInterval: 0.36,
-      spritePath: './assets/units/cat_exotic_champ.png',
-      duoSprites: ['cat_exotic_champ', 'dog_bulldog_champ'],
-    },
   ),
 ];
 
@@ -207,13 +194,23 @@ export const RECIPES = [
     ],
   },
 
-  // ===== 양 진영 공용 크로스 전설 (1종) =====
+  // ===== 진영별 크로스 전설 (무패의 태그팀 챔피언) =====
   {
-    resultId: 'cross_tagteam_champ',
+    resultId: 'cat_cheese_double_champ',
     cross: true,
+    factionOnly: 'cat',
     ingredients: [
       { id: 'cat_exotic_champ', count: 1 },
       { id: 'dog_bulldog_champ', count: 1 },
+    ],
+  },
+  {
+    resultId: 'dog_bulldog_double_champ',
+    cross: true,
+    factionOnly: 'dog',
+    ingredients: [
+      { id: 'dog_bulldog_champ', count: 1 },
+      { id: 'cat_exotic_champ', count: 1 },
     ],
   },
 
@@ -411,6 +408,7 @@ export function getUnitsByFaction(faction) {
  */
 export function getRecipesForFaction(faction) {
   return RECIPES.filter((r) => {
+    if (r.factionOnly) return r.factionOnly === faction;
     const res = UNIT_MAP[r.resultId];
     if (res?.side === 'both') return true;
     if (!r.cross) return res?.side === faction;
