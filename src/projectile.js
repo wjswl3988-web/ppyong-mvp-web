@@ -16,6 +16,7 @@ export class Projectile {
     isPerfectShot = false,
     hasExplosive = false,
     hasExecute = false,
+    rocketType = null,
   }) {
     this.x = x;
     this.y = y;
@@ -33,6 +34,8 @@ export class Projectile {
     this.isPerfectShot = isPerfectShot;
     this.hasExplosive = hasExplosive;
     this.hasExecute = hasExecute;
+    this.rocketType = rocketType; // 'dachshund' 등 전용 투사체 스프라이트
+    this.angle = Math.atan2(vy, vx);
     this.alive = true;
 
     this.lastTargetX = x;
@@ -146,6 +149,7 @@ export class Projectile {
       return;
     }
 
+    this.angle = Math.atan2(dy, dx);
     this.x += (dx / dist) * step;
     this.y += (dy / dist) * step;
   }

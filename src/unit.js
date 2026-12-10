@@ -1,12 +1,14 @@
 import { GRADES, UNIT_MAP, RECIPES, pickRandomUnitByGrade, rollSummonUnitDef } from './roster.js';
+import { CombatFSM, getFormationLayout } from './animator.js';
 
 /**
- * Unit & UnitManager — 5등급 캐릭터, 1칸 최대 3마리 중첩(Stacking), 드래그 합치기/스왑,
- * 랜덤 3합성, 확정 조합 레시피, 증강 승계, 골드 서포터(인접 공속 +25%/스택 & +15G/웨이브) 모듈
+ * Unit & UnitManager — 5등급 캐릭터, 1칸 최대 3마리 삼각형 대형(0.12s 시차 독립 5단계 FSM),
+ * 드래그 합치기/스왑, 랜덤 3합성, 확정 조합 레시피, 증강 승계, 골드 서포터 모듈
  */
 export const MAX_UNIT_AUGMENTS = 3;
 export const SUPPORTER_SPEED_PER_STACK = 0.25;
 export const SUPPORTER_GOLD_PER_STACK = 15;
+export const MEMBER_STAGGER_SEC = 0.12;
 
 function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
   const vx = x2 - x1;
@@ -33,24 +35,43 @@ export class Unit {
     this.grade = def.grade;
     this.side = def.side;
     this.maxStack = def.maxStack;
-    this.stack = Math.max(1, Math.min(def.maxStack, stack));
+    this._stack = Math.max(1, Math.min(def.maxStack, stack));
     this.damage = def.damage;
     this.fireInterval = def.fireInterval;
     this.isGoldSupporter = def.isGoldSupporter;
 
     this.isOverdrive = false;
     this.overdriveSpeedMultiplier = 1.5;
-
-    // 상하좌우 인접 골드 서포터(스코티시 낚시꾼 / 웰시코기 제빵사) 스택 합계
     this.adjacentSupporterStacks = 0;
 
-    // 장착 증강 (최대 3개)
     this.augments = augments.slice(0, MAX_UNIT_AUGMENTS);
 
-    this.fireCooldown = 0;
+    // 각 중첩 미니 유닛별 독립 5단계 CombatFSM (0.12초 시차)
+    this.members = [];
+    this._syncMembers();
+
     this.quakeCooldown = 4.0;
-    this.aimAngle = 0;
+    this.aimAngle = Math.PI;
     this.recoil = 0;
+  }
+
+  get stack() {
+    return this._stack;
+  }
+
+  set stack(val) {
+    this._stack = Math.max(0, Math.min(this.maxStack, val));
+    this._syncMembers();
+  }
+
+  _syncMembers() {
+    while (this.members.length < this._stack) {
+      const idx = this.members.length;
+      this.members.push(new CombatFSM(idx * MEMBER_STAGGER_SEC));
+    }
+    if (this.members.length > this._stack) {
+      this.members.length = this._stack;
+    }
   }
 
   get gradeInfo() {
@@ -79,6 +100,10 @@ export class Unit {
 
   get sellValue() {
     return this.gradeInfo.sellPerUnit * this.stack;
+  }
+
+  get isDoberman() {
+    return this.defId === 'dog_doberman_yakuza' || this.defId === 'dog_doberman_base';
   }
 
   countAugment(augId) {
@@ -110,10 +135,10 @@ export class Unit {
     const rapidStacks = this.countAugment('rapid');
     const rapidMult = Math.pow(2, rapidStacks);
     const odMult = this.isOverdrive ? this.overdriveSpeedMultiplier : 1;
-    return Math.max(0.06, this.fireInterval / (rapidMult * odMult * this.speedBuffMultiplier));
+    return Math.max(0.12, this.fireInterval / (rapidMult * odMult * this.speedBuffMultiplier));
   }
 
-  findTarget(slot, range, enemies, track) {
+  findTarget(cx, cy, range, enemies, track) {
     let bestTarget = null;
     let bestDistance = -Infinity;
     const rangeSq = range * range;
@@ -123,8 +148,8 @@ export class Unit {
       if (enemy.isDead) continue;
 
       const pt = track.getPointAtDistance(enemy.distance);
-      const dx = pt.x - slot.cx;
-      const dy = pt.y - slot.cy;
+      const dx = pt.x - cx;
+      const dy = pt.y - cy;
 
       if (dx * dx + dy * dy <= rangeSq && enemy.distance > bestDistance) {
         bestDistance = enemy.distance;
@@ -135,6 +160,19 @@ export class Unit {
     return bestTarget;
   }
 
+  hasEnemyWithinRadius(cx, cy, radius, enemies, track) {
+    const rSq = radius * radius;
+    for (let i = 0; i < enemies.length; i++) {
+      const enemy = enemies[i];
+      if (enemy.isDead) continue;
+      const pt = track.getPointAtDistance(enemy.distance);
+      const dx = pt.x - cx;
+      const dy = pt.y - cy;
+      if (dx * dx + dy * dy <= rSq) return true;
+    }
+    return false;
+  }
+
   computeDamageFor(enemy, baseDamage) {
     if (this.hasAugment('execute') && enemy.hp / enemy.maxHp <= 0.4) {
       return { amount: baseDamage * 3, isExecute: true };
@@ -143,11 +181,12 @@ export class Unit {
   }
 
   /**
-   * 스택 수(x1~x3)만큼 투사체 수 증가 + 증강(3갈래/폭발/레이저/처형) 적용
+   * 개별 미니 유닛이 5번 프레임(FIRE)에 도달하는 정확한 순간 발사
    */
-  fireAt(slot, target, range, track, enemies, projectileManager, rhythm, effects, onEnemyKilled) {
+  fireMemberShot(originX, originY, target, range, track, enemies, projectileManager, rhythm, effects, onEnemyKilled) {
     const targetPt = track.getPointAtDistance(target.distance);
-    this.aimAngle = Math.atan2(targetPt.y - slot.cy, targetPt.x - slot.cx);
+    const aimAngle = Math.atan2(targetPt.y - originY, targetPt.x - originX);
+    this.aimAngle = aimAngle;
     this.recoil = 1;
 
     const overdrive = this.isOverdrive;
@@ -157,27 +196,18 @@ export class Unit {
     const hasLaser = this.hasAugment('laser');
     const hasExecute = this.hasAugment('execute');
 
-    // 스택(1~3)만큼 발사 수 증가 + 3갈래 증강 시 +2발 추가
-    const shotCount = this.stack + (hasSplit3 ? 2 : 0);
-    const angles = [];
-    if (shotCount === 1) {
-      angles.push(this.aimAngle);
-    } else {
-      const spreadStep = 0.14;
-      const startOffset = -((shotCount - 1) * spreadStep) * 0.5;
-      for (let i = 0; i < shotCount; i++) {
-        angles.push(this.aimAngle + startOffset + i * spreadStep);
-      }
-    }
+    const angles = hasSplit3
+      ? [aimAngle - 0.24, aimAngle, aimAngle + 0.24]
+      : [aimAngle];
 
     // 1. [관통 레이저]
     if (hasLaser) {
       const beamLength = range * 1.15;
       for (const ang of angles) {
-        const endX = slot.cx + Math.cos(ang) * beamLength;
-        const endY = slot.cy + Math.sin(ang) * beamLength;
+        const endX = originX + Math.cos(ang) * beamLength;
+        const endY = originY + Math.sin(ang) * beamLength;
         if (effects) {
-          effects.spawnLaserBeam(slot.cx, slot.cy, endX, endY, { isOverdrive: overdrive });
+          effects.spawnLaserBeam(originX, originY, endX, endY, { isOverdrive: overdrive });
         }
 
         const hitWidth = overdrive ? 18 : 14;
@@ -185,7 +215,7 @@ export class Unit {
           const e = enemies[i];
           if (e.isDead) continue;
           const pt = track.getPointAtDistance(e.distance);
-          const distSq = pointToSegmentDistSq(pt.x, pt.y, slot.cx, slot.cy, endX, endY);
+          const distSq = pointToSegmentDistSq(pt.x, pt.y, originX, originY, endX, endY);
           const thresh = e.radius + hitWidth * 0.5;
           if (distSq <= thresh * thresh) {
             const { amount, isExecute } = this.computeDamageFor(e, this.damage);
@@ -203,21 +233,17 @@ export class Unit {
       return;
     }
 
-    // 2. 투사체 발사 (중앙 탄환은 타겟 유도, 추가 스택/분열 탄환은 미세 각도 확산 발사)
-    const speed = overdrive ? 700 : 580;
+    // 2. 투사체 발사 (도베르만은 닥스훈트 로켓 스프라이트 발사!)
+    const speed = this.isDoberman ? 520 : (overdrive ? 700 : 580);
     const isHighTier = this.grade === 'legendary' || this.grade === 'mythic';
-    const radius = isHighTier ? 7.5 : (overdrive ? 6.5 : 5);
+    const radius = this.isDoberman ? 11 : (isHighTier ? 7.5 : (overdrive ? 6.5 : 5));
     const midIdx = Math.floor(angles.length / 2);
 
     angles.forEach((ang, idx) => {
       const isCenter = idx === midIdx;
-      // 같은 칸에 x2/x3 중첩 시 살짝 발사 위치 오프셋을 주어 마릿수 사격감이 시각적으로 보임
-      const perpX = -Math.sin(this.aimAngle) * (idx - midIdx) * 6;
-      const perpY = Math.cos(this.aimAngle) * (idx - midIdx) * 6;
-
       projectileManager.spawn({
-        x: slot.cx + perpX,
-        y: slot.cy + perpY,
+        x: originX,
+        y: originY,
         target: isCenter ? target : null,
         vx: isCenter ? 0 : Math.cos(ang) * speed,
         vy: isCenter ? 0 : Math.sin(ang) * speed,
@@ -229,6 +255,7 @@ export class Unit {
         isPerfectShot: isPerfectShot || this.grade === 'mythic',
         hasExplosive,
         hasExecute,
+        rocketType: this.isDoberman ? 'dachshund' : null,
       });
     });
   }
@@ -259,15 +286,42 @@ export class Unit {
       this.recoil = Math.max(0, this.recoil - dt * 7);
     }
 
-    if (this.fireCooldown > 0) {
-      this.fireCooldown -= dt;
-    }
+    const alertRange = range * 1.35;
+    const hasEnemyInAlert = this.hasEnemyWithinRadius(slot.cx, slot.cy, alertRange, enemies, track);
+    const target = this.findTarget(slot.cx, slot.cy, range, enemies, track);
+    const attackCooldown = this.currentFireInterval;
+    const formation = getFormationLayout(this.stack, slot.size);
 
-    if (this.fireCooldown <= 0) {
-      const target = this.findTarget(slot, range, enemies, track);
+    for (let i = 0; i < this.members.length; i++) {
+      const fsm = this.members[i];
+      const pos = formation[i] || formation[0];
+      const mx = slot.cx + pos.ox;
+      const my = slot.cy + pos.oy;
+
       if (target) {
-        this.fireAt(slot, target, range, track, enemies, projectileManager, rhythm, effects, onEnemyKilled);
-        this.fireCooldown = this.currentFireInterval;
+        const tpt = track.getPointAtDistance(target.distance);
+        fsm.aimAngle = Math.atan2(tpt.y - my, tpt.x - mx);
+      }
+
+      const shouldFireNow = fsm.update(dt, {
+        hasEnemyInAlert,
+        targetInAttackRange: Boolean(target),
+        attackCooldown,
+      });
+
+      if (shouldFireNow && target && !target.isDead) {
+        this.fireMemberShot(
+          mx,
+          my,
+          target,
+          range,
+          track,
+          enemies,
+          projectileManager,
+          rhythm,
+          effects,
+          onEnemyKilled,
+        );
       }
     }
 
@@ -326,11 +380,6 @@ export class UnitManager {
     }
   }
 
-  /**
-   * 특정 캐릭터(defId)를 필드에 추가:
-   * - maxStack > 1이고 필드에 이미 같은 캐릭터(stack < maxStack)가 있으면 기존 칸에 자동 합류(+1)
-   * - 그렇지 않으면 preferredSlot 또는 첫 번째 빈 칸에 새로 배치
-   */
   addOrStackUnit(defId, track, { preferredSlot = null, count = 1, inheritedAugments = [] } = {}) {
     const def = UNIT_MAP[defId];
     if (!def) return null;
@@ -338,7 +387,6 @@ export class UnitManager {
     let remaining = count;
     let lastAffectedSlot = null;
 
-    // 1. 기존 칸 자동 합류 (일반/희귀/영웅)
     if (def.maxStack > 1) {
       for (const slot of track.slots) {
         if (remaining <= 0) break;
@@ -355,14 +403,13 @@ export class UnitManager {
       }
     }
 
-    // 2. 남은 마릿수는 빈 슬롯에 배치
     while (remaining > 0) {
       let targetSlot = preferredSlot && !preferredSlot.unit ? preferredSlot : null;
       preferredSlot = null;
       if (!targetSlot) {
         targetSlot = track.slots.find((s) => !s.unit) || null;
       }
-      if (!targetSlot) break; // 18칸 모두 가득 참
+      if (!targetSlot) break;
 
       const placeCount = Math.min(remaining, def.maxStack);
       const unit = new Unit(this._nextId++, {
@@ -382,12 +429,8 @@ export class UnitManager {
     return lastAffectedSlot ? { slot: lastAffectedSlot, unit: lastAffectedSlot.unit, placed: count - remaining } : null;
   }
 
-  /**
-   * 50 G 랜덤 소환 (자동 합류 우선)
-   */
   summonRandom(track, preferredSlot = null) {
     const def = rollSummonUnitDef();
-    // 필드가 꽉 찼는데 자동 합류도 불가능하면 null 반환
     const hasEmpty = track.slots.some((s) => !s.unit);
     const canAutoStack =
       def.maxStack > 1 &&
@@ -397,18 +440,12 @@ export class UnitManager {
     return this.addOrStackUnit(def.id, track, { preferredSlot, count: 1 });
   }
 
-  /**
-   * 드래그 앤 드롭:
-   * - 같은 캐릭터이고 대상 칸이 최대 스택 미만이면 합치기(증강도 승계)
-   * - 그 외에는 두 칸 자리 맞교환(Swap)
-   */
   mergeOrSwapSlots(fromSlot, toSlot, track) {
     if (!fromSlot || !toSlot || fromSlot === toSlot || !fromSlot.unit) return null;
 
     const src = fromSlot.unit;
     const dst = toSlot.unit;
 
-    // 같은 캐릭터 합치기
     if (dst && src.defId === dst.defId && dst.canStackMore) {
       const space = dst.maxStack - dst.stack;
       const moveCount = Math.min(space, src.stack);
@@ -424,7 +461,6 @@ export class UnitManager {
       return { action: 'merge', targetSlot: toSlot };
     }
 
-    // 자리 맞교환(Swap) 또는 빈 칸 이동
     toSlot.unit = src;
     src.slotId = toSlot.id;
 
@@ -435,9 +471,6 @@ export class UnitManager {
     return { action: dst ? 'swap' : 'move', targetSlot: toSlot };
   }
 
-  /**
-   * 랜덤 3합성: x3 스택 소모 -> 상위 등급 랜덤 유닛 x1 생성 + 증강 승계
-   */
   synthesizeSlot(slot, track) {
     if (!slot || !slot.unit || !slot.unit.canRandomSynthesize) return null;
     const oldUnit = slot.unit;
@@ -447,11 +480,9 @@ export class UnitManager {
     const inherited = [...oldUnit.augments];
     const nextDef = pickRandomUnitByGrade(nextGrade);
 
-    // 기존 유닛 제거
     slot.unit = null;
     this.units = this.units.filter((u) => u !== oldUnit);
 
-    // 상위 유닛 생성 (자동 합류 가능하면 합류, 아니면 방금 비운 자리에 배치)
     return this.addOrStackUnit(nextDef.id, track, {
       preferredSlot: slot,
       count: 1,
@@ -459,9 +490,6 @@ export class UnitManager {
     });
   }
 
-  /**
-   * 18칸 필드 전체의 캐릭터별 보유 마릿수(스택 합산) 집계
-   */
   getInventoryCounts() {
     const counts = {};
     for (const u of this.units) {
@@ -470,9 +498,6 @@ export class UnitManager {
     return counts;
   }
 
-  /**
-   * 특정 확정 조합 레시피 제작 가능 여부
-   */
   canCraftRecipe(recipe, counts = null) {
     const inv = counts || this.getInventoryCounts();
     return recipe.ingredients.every((ing) => (inv[ing.id] || 0) >= ing.count);
@@ -483,9 +508,6 @@ export class UnitManager {
     return RECIPES.filter((r) => this.canCraftRecipe(r, inv));
   }
 
-  /**
-   * 확정 조합 실행: 재료 마릿수 차감 + 소모된 유닛의 증강 최대 3개 승계 + 결과 유닛 즉시 소환
-   */
   craftRecipe(recipe, track) {
     if (!this.canCraftRecipe(recipe)) return null;
 
@@ -494,7 +516,6 @@ export class UnitManager {
 
     for (const ing of recipe.ingredients) {
       let need = ing.count;
-      // 스택이 적은 칸부터 차감하여 빈 칸을 깔끔하게 확보
       const matchingSlots = track.slots
         .filter((s) => s.unit && s.unit.defId === ing.id)
         .sort((a, b) => a.unit.stack - b.unit.stack);
@@ -504,7 +525,6 @@ export class UnitManager {
         const u = s.unit;
         const take = Math.min(need, u.stack);
 
-        // 재료 유닛의 증강 승계 수집
         for (const augId of u.augments) {
           if (inheritedAugments.length < MAX_UNIT_AUGMENTS) {
             inheritedAugments.push(augId);
@@ -538,9 +558,6 @@ export class UnitManager {
     return removed;
   }
 
-  /**
-   * 스코티시(낚시꾼·골드) & 웰시코기(제빵사·골드): 상하좌우 인접 유닛 공속 +25%/스택 버프
-   */
   recomputeAdjacencyBuffs(track) {
     this.buffLinks = [];
     if (!track) return;
@@ -574,9 +591,6 @@ export class UnitManager {
     }
   }
 
-  /**
-   * 웨이브 종료 시 골드 서포터(낚시꾼 스코티시 / 제빵사 코기) 마리당 +15 G 계산
-   */
   getSupporterWaveGold() {
     let totalCount = 0;
     for (const u of this.units) {

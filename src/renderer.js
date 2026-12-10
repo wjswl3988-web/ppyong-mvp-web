@@ -1,5 +1,11 @@
 import { AUGMENT_MAP } from './augments.js';
 import { GRADES, getUnitSprite } from './roster.js';
+import {
+  COMBAT_STATE,
+  getUnitFiveStepSheet,
+  getDachshundRocketSprite,
+  getFormationLayout,
+} from './animator.js';
 
 /**
  * Renderer — 5등급 캐릭터 스프라이트(폴백 포함), 등급 테두리, x1~x3 스택 배지, 드래그 고스트, 서포터 연결선 렌더러
@@ -321,34 +327,112 @@ export class Renderer {
         ctx.stroke();
       }
 
-      const sprite = getUnitSprite(unit.defId);
-      const bounceY = unit.isGoldSupporter ? -Math.abs(Math.sin(elapsedTime * Math.PI * 2)) * 3.5 : 0;
-      const recoilScale = 1 + unit.recoil * 0.1;
+      // 1칸 미니 유닛 삼각형 대형 렌더링 (1마리 100% / 2마리 좌우 78% / 3마리 삼각형 72%)
+      const fiveSheet = getUnitFiveStepSheet(unit.defId);
+      const staticSprite = fiveSheet ? null : getUnitSprite(unit.defId);
+      const formation = getFormationLayout(unit.stack, size);
 
-      if (sprite) {
-        const pad = Math.max(4, size * 0.08);
-        const boxW = size - pad * 2;
-        const boxH = size - pad * 2 - 4;
-        const sc = Math.min(boxW / sprite.width, boxH / sprite.height) * recoilScale;
-        const dw = sprite.width * sc;
-        const dh = sprite.height * sc;
-        ctx.drawImage(sprite, slot.cx - dw * 0.5, slot.cy - dh * 0.5 + bounceY - 1, dw, dh);
-      } else {
-        // 스프라이트 미로드/부재 시 폴백 카드 렌더 (등급 색 원 + 진영 + 이름)
-        const rFallback = Math.max(12, size * 0.28) * recoilScale;
-        ctx.beginPath();
-        ctx.arc(slot.cx, slot.cy - 3 + bounceY, rFallback, 0, Math.PI * 2);
-        ctx.fillStyle = GRADES[unit.grade].color;
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#0f172a';
-        ctx.stroke();
+      for (let m = 0; m < unit.members.length; m++) {
+        const fsm = unit.members[m];
+        const pos = formation[m] || formation[0];
+        const mx = slot.cx + pos.ox;
+        const my = slot.cy + pos.oy;
+        const bounceY = unit.isGoldSupporter
+          ? -Math.abs(Math.sin(elapsedTime * Math.PI * 2 + m * 0.7)) * 3
+          : 0;
 
-        ctx.fillStyle = '#0f172a';
-        ctx.font = `900 ${Math.max(8, Math.round(size * 0.15))}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(unit.name.slice(0, 3), slot.cx, slot.cy - 3 + bounceY);
+        // 5단계 전투 상태에 따른 프로시저럴 포즈 (시트 없는 일반 캐릭터 연동)
+        let sx = 1;
+        let sy = 1;
+        let poseOffsetY = 0;
+        let poseTilt = 0;
+        if (!fiveSheet) {
+          if (fsm.state === COMBAT_STATE.ALERT || fsm.state === COMBAT_STATE.STAND_DOWN) {
+            poseOffsetY = -3;
+            sx = 0.96;
+            sy = 1.06;
+          } else if (fsm.state === COMBAT_STATE.LOAD) {
+            // 앉아서 장전/준비 자세
+            poseOffsetY = 2.5;
+            sx = 1.08;
+            sy = 0.88;
+            poseTilt = -0.06;
+          } else if (fsm.state === COMBAT_STATE.AIM) {
+            // 조준 자세
+            poseOffsetY = 1.5;
+            sx = 1.04;
+            sy = 0.93;
+            poseTilt = 0.05;
+          } else if (fsm.state === COMBAT_STATE.FIRE) {
+            // 발사 반동
+            const k = fsm.recoil;
+            sx = 1 + k * 0.14;
+            sy = 1 - k * 0.08;
+            poseOffsetY = -k * 2;
+          }
+        }
+
+        const facingRight = Math.cos(fsm.aimAngle) > 0.1;
+
+        ctx.save();
+        ctx.translate(mx, my + bounceY + poseOffsetY);
+
+        if (fiveSheet) {
+          // 5프레임 가로 시트 (3200x420 -> 칸당 640x420) 정확한 프레임 슬라이싱
+          const fw = fiveSheet.width / 5;
+          const fh = fiveSheet.height;
+          const frameIdx = fsm.frameIndex;
+          const boxW = size * 0.94 * pos.scale;
+          const boxH = size * 0.86 * pos.scale;
+          const sc = Math.min(boxW / fw, boxH / fh);
+          const dw = fw * sc;
+          const dh = fh * sc;
+
+          // 도베르만 시트는 왼쪽 조준 기준 -> 오른쪽 조준 시 좌우 반전
+          if (facingRight && frameIdx >= 2) {
+            ctx.scale(-1, 1);
+          }
+          ctx.drawImage(fiveSheet, frameIdx * fw, 0, fw, fh, -dw * 0.5, -dh * 0.5, dw, dh);
+        } else if (staticSprite) {
+          const pad = Math.max(4, size * 0.08);
+          const boxW = (size - pad * 2) * pos.scale;
+          const boxH = (size - pad * 2) * pos.scale;
+          const sc = Math.min(boxW / staticSprite.width, boxH / staticSprite.height);
+          const dw = staticSprite.width * sc;
+          const dh = staticSprite.height * sc;
+
+          ctx.rotate(poseTilt);
+          ctx.scale(sx, sy);
+          ctx.drawImage(staticSprite, -dw * 0.5, -dh * 0.5, dw, dh);
+
+          // 경계(2번 상태) 시 머리 옆 눈 반짝임 ◇ 표시
+          if (fsm.state === COMBAT_STATE.ALERT) {
+            ctx.fillStyle = '#fde047';
+            ctx.font = '900 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('✦', dw * 0.3, -dh * 0.34);
+          }
+        } else {
+          // 스프라이트 미로드 시 폴백 원
+          const rFallback = Math.max(10, size * 0.25) * pos.scale;
+          ctx.scale(sx, sy);
+          ctx.beginPath();
+          ctx.arc(0, 0, rFallback, 0, Math.PI * 2);
+          ctx.fillStyle = GRADES[unit.grade].color;
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#0f172a';
+          ctx.stroke();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.font = `900 ${Math.max(8, Math.round(size * 0.13))}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(unit.name.slice(0, 3), 0, 0);
+        }
+
+        ctx.restore();
       }
 
       // 좌상단: 진영 미니 아이콘 (고양이/강아지)
@@ -372,29 +456,6 @@ export class Renderer {
         ctx.textAlign = 'right';
         ctx.textBaseline = 'top';
         ctx.fillText(`+${unit.adjacentSupporterStacks * 25}%`, x + size - 4, y + 4);
-      }
-
-      // 우하단: x1~x3 스택 배지 (2마리 이상 또는 3합성 가능 강조)
-      if (unit.stack >= 2) {
-        const badgeText = `x${unit.stack}`;
-        const bw = 22;
-        const bh = 15;
-        const bx = x + size - bw - 3;
-        const by = y + size - bh - 3;
-
-        ctx.beginPath();
-        ctx.roundRect(bx, by, bw, bh, 5);
-        ctx.fillStyle = unit.canRandomSynthesize ? '#eab308' : 'rgba(15, 23, 42, 0.88)';
-        ctx.fill();
-        ctx.strokeStyle = unit.canRandomSynthesize ? '#fef08a' : GRADES[unit.grade].color;
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-
-        ctx.fillStyle = unit.canRandomSynthesize ? '#0f172a' : '#ffffff';
-        ctx.font = '900 10px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(badgeText, bx + bw * 0.5, by + bh * 0.5 + 0.5);
       }
 
       // 좌하단: 장착된 증강 보석 아이콘 (1~3개)
@@ -705,6 +766,28 @@ export class Renderer {
     ctx.save();
     for (let i = 0; i < projectiles.length; i++) {
       const p = projectiles[i];
+
+      // 도베르만 전용 날아가는 닥스훈트 로켓 스프라이트
+      if (p.rocketType === 'dachshund') {
+        const rocketImg = getDachshundRocketSprite();
+        if (rocketImg) {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          // 닥스훈트 원본 스프라이트가 왼쪽을 보므로 진행 각도에 맞춰 회전/반전
+          const goingRight = Math.cos(p.angle) >= 0;
+          if (goingRight) {
+            ctx.rotate(p.angle);
+            ctx.scale(-1, 1);
+          } else {
+            ctx.rotate(p.angle + Math.PI);
+          }
+          const rw = 36;
+          const rh = (rocketImg.height / rocketImg.width) * rw;
+          ctx.drawImage(rocketImg, -rw * 0.5, -rh * 0.5, rw, rh);
+          ctx.restore();
+          continue;
+        }
+      }
 
       if (p.hasExplosive) {
         ctx.save();

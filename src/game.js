@@ -8,6 +8,7 @@ import { HeroDuo } from './heroes.js';
 import { Renderer } from './renderer.js';
 import { AUGMENT_MAP, rollRandomAugments } from './augments.js';
 import { GRADES, UNIT_MAP, RECIPES, preloadAllUnitSprites } from './roster.js';
+import { preloadFiveStepAssets } from './animator.js';
 
 /**
  * Game — 5등급 41종 캐릭터 + 1칸 3중첩 + 드래그 합치기/스왑 + 랜덤 3합성 + 확정 조합 레시피 통합 컨트롤러
@@ -28,6 +29,7 @@ export class Game {
     this.ui = ui;
 
     preloadAllUnitSprites();
+    preloadFiveStepAssets();
 
     this.track = new LoopTrack();
     this.enemyManager = new EnemyManager({
