@@ -12,7 +12,8 @@ import {
   UNIT_MAP,
   RECIPES,
   getUnitsByFaction,
-  getRecipesByFaction,
+  getRecipesForFaction,
+  rollOppositeMercenaries,
   preloadAllUnitSprites,
 } from './roster.js';
 import { preloadFiveStepAssets } from './animator.js';
@@ -51,7 +52,7 @@ export class Game {
     this.heroDuo = new HeroDuo();
     this.renderer = new Renderer(canvas);
 
-    // 'faction_select' | 'running' | 'paused' | 'augment_pick' | 'augment_equip' | 'gameover'
+    // 'faction_select' | 'running' | 'paused' | 'augment_pick' | 'augment_equip' | 'merc_pick' | 'merc_make_room' | 'gameover'
     this.state = 'faction_select';
     this.faction = 'dog'; // 'cat' (냥아치 파) | 'dog' (개야치 파)
     this.gold = this.INITIAL_GOLD;
@@ -66,6 +67,10 @@ export class Game {
 
     this.currentOffers = [];
     this.pendingAugmentId = null;
+
+    // 5웨이브 보스 처치 보상: 타 진영 용병 3지선다 (리롤 없음)
+    this.mercOffers = [];
+    this.pendingMercDefId = null;
 
     this.hoveredSlotId = null;
     this.selectedSlotId = null;
@@ -106,20 +111,96 @@ export class Game {
     this.bossBannerTimer = duration;
   }
 
-  _onEnemyKilled = (enemy) => {
+  _onEnemyKilled = (enemy, killerUnit = null) => {
     this.totalKills += 1;
+    if (killerUnit) {
+      killerUnit.killCount = (killerUnit.killCount || 0) + 1;
+    }
+
     const pt = this.track.getPointAtDistance(enemy.distance);
+
+    // 페르시안 아라비아 술탄: 처치 시 추가 골드 드랍 (+8G)
+    if (killerUnit && killerUnit.defId === 'cat_persian_sultan') {
+      this.gold += 8;
+      this.effects.spawnFloatingText(pt.x, pt.y - 22, '+8G 술탄', '#fde047', 10);
+    }
+
+    // 시고르자브종 서부 보안관 현상수배 보너스 (+50G)
+    if (enemy.wantedBounty > 0) {
+      this.gold += enemy.wantedBounty;
+      this.effects.spawnFloatingText(pt.x, pt.y - 30, `현상금 +${enemy.wantedBounty}G!`, '#facc15', 13);
+    }
 
     if (enemy.isBoss) {
       this.gold += this.BOSS_KILL_GOLD;
       this.effects.spawnExplosion(pt.x, pt.y, 120);
       this.effects.spawnFloatingText(pt.x, pt.y - 24, `+${this.BOSS_KILL_GOLD}G!`, '#fde047', 16);
-      this._showBossBanner(`BOSS DOWN! +${this.BOSS_KILL_GOLD} G`, 'down', 2.6);
+      this._showBossBanner(`BOSS DOWN! +${this.BOSS_KILL_GOLD} G · 타 진영 용병 영입!`, 'down', 2.6);
+      // 5웨이브 보스 처치 직후 타 진영 용병 3지선다 팝업 (리롤 없음)
+      this._openMercenaryDraft();
     } else {
       this.gold += this.KILL_GOLD;
       this.effects.spawnFloatingText(pt.x, pt.y - 10, `+${this.KILL_GOLD}G`, '#fde047', 11);
     }
   };
+
+  _openMercenaryDraft() {
+    this.mercOffers = rollOppositeMercenaries(this.faction, 3);
+    this.pendingMercDefId = null;
+    this.state = 'merc_pick';
+    this._renderMercCards();
+    this._syncHud();
+    this._renderFrame();
+  }
+
+  _renderMercCards() {
+    const oppLabel = this.faction === 'cat' ? '🐶 강아지 진영 용병' : '🐱 고양이 진영 용병';
+    this.ui.mercTitle.textContent = `BOSS 처치 보상 · ${oppLabel} 영입`;
+    this.ui.mercCards.innerHTML = '';
+
+    for (const u of this.mercOffers) {
+      const g = GRADES[u.grade];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'augment-card merc-card';
+      btn.style.setProperty('--aug-color', g.color);
+      btn.innerHTML = `
+        <img class="merc-img" src="${u.spritePath}" alt="${u.name}" onerror="this.style.display='none'" />
+        <div class="aug-name"><span class="grade-tag" style="background:${g.color}">${g.label}</span> ${u.name}</div>
+        <div class="aug-desc">${u.skillDesc}</div>
+        <div class="aug-cta">용병 영입하기</div>
+      `;
+      btn.addEventListener('click', () => this._pickMercenary(u.id));
+      this.ui.mercCards.appendChild(btn);
+    }
+  }
+
+  _pickMercenary(defId) {
+    if (!this.unitManager.canPlaceOrStack(defId, this.track)) {
+      // 18칸 만석 예외 처리: 필드로 내려가 유닛 판매 후 영입
+      this.pendingMercDefId = defId;
+      this.state = 'merc_make_room';
+      this._syncHud();
+      this._renderFrame();
+      return;
+    }
+
+    const res = this.unitManager.addOrStackUnit(defId, this.track, { count: 1 });
+    if (res) {
+      const g = GRADES[res.unit.grade];
+      this.effects.spawnExplosion(res.slot.cx, res.slot.cy, 72);
+      this.effects.spawnFloatingText(res.slot.cx, res.slot.cy - 18, `용병 합류! ${res.unit.name}`, g.color, 13);
+      this.selectedSlotId = res.slot.id;
+    }
+
+    this.pendingMercDefId = null;
+    this.mercOffers = [];
+    this.state = 'running';
+    this._lastTimestamp = performance.now();
+    this._refreshRecipesUI(true);
+    this._syncHud();
+    this._renderFrame();
+  }
 
   _selectFaction(faction, { resetBoard = false } = {}) {
     this.faction = faction;
@@ -238,7 +319,7 @@ export class Game {
   }
 
   _sellSelectedUnit() {
-    if (this.state !== 'running' && this.state !== 'paused') return;
+    if (this.state !== 'running' && this.state !== 'paused' && this.state !== 'merc_make_room') return;
     if (this.selectedSlotId === null) return;
     const slot = this.track.getSlotById(this.selectedSlotId);
     if (!slot || !slot.unit) return;
@@ -248,6 +329,13 @@ export class Game {
     this.gold += refund;
     this.effects.spawnFloatingText(slot.cx, slot.cy - 14, `+${refund}G 판매`, '#4ade80', 12);
     this.selectedSlotId = null;
+
+    // 18칸 만석에서 용병 영입 대기 중이었다면 빈 칸 확보 즉시 용병 합류 완료!
+    if (this.state === 'merc_make_room' && this.pendingMercDefId) {
+      this._pickMercenary(this.pendingMercDefId);
+      return;
+    }
+
     this._refreshRecipesUI(true);
     this._syncHud();
     this._renderFrame();
@@ -390,7 +478,7 @@ export class Game {
   }
 
   _renderCodexPanel(inv) {
-    const factionRecipes = getRecipesByFaction(this.faction);
+    const factionRecipes = getRecipesForFaction(this.faction);
     this.ui.codexTitle.textContent =
       this.faction === 'cat'
         ? `🐱 냥아치 확정 조합 도감 (${factionRecipes.length}종)`
@@ -411,16 +499,19 @@ export class Game {
           const idef = UNIT_MAP[ing.id];
           const owned = inv[ing.id] || 0;
           const ok = owned >= ing.count;
-          return `<span class="codex-ing${ok ? ' ok' : ''}">${idef.name} ${owned}/${ing.count}</span>`;
+          const mercTag = idef.side !== this.faction ? ' [용병]' : '';
+          return `<span class="codex-ing${ok ? ' ok' : ''}">${idef.name}${mercTag} ${owned}/${ing.count}</span>`;
         })
         .join('');
 
+      const crossTag = r.cross ? '<span class="cross-tag">크로스</span>' : '';
       card.innerHTML = `
         <div class="codex-top">
           <img src="${resDef.spritePath}" alt="${resDef.name}" onerror="this.style.display='none'" />
           <div class="codex-meta">
             <div class="codex-title">
               <span class="grade-tag" style="background:${g.color}">${g.label}</span>
+              ${crossTag}
               ${resDef.name}
             </div>
             <div class="codex-ings">${ingHtml}</div>
@@ -442,7 +533,26 @@ export class Game {
   }
 
   _handleSlotClick(slot) {
-    if (this.state === 'gameover' || this.state === 'augment_pick') return;
+    if (
+      this.state === 'gameover' ||
+      this.state === 'augment_pick' ||
+      this.state === 'merc_pick' ||
+      this.state === 'faction_select'
+    ) {
+      return;
+    }
+
+    // 18칸 만석 용병 영입 대기 모드: 기존 유닛 선택(판매용)만 허용
+    if (this.state === 'merc_make_room') {
+      if (!slot || !slot.unit) {
+        this.selectedSlotId = null;
+      } else {
+        this.selectedSlotId = slot.id;
+      }
+      this._syncHud();
+      this._renderFrame();
+      return;
+    }
 
     // 증강 장착 모드
     if (this.state === 'augment_equip') {
@@ -495,6 +605,24 @@ export class Game {
         this._selectFaction('dog');
       }
     });
+
+    // 디버그: [진영 전환] 버튼
+    if (this.ui.btnSwapFaction) {
+      this.ui.btnSwapFaction.addEventListener('click', () => {
+        this._selectFaction(this.faction === 'cat' ? 'dog' : 'cat');
+      });
+    }
+
+    // 용병 만석 대기 배너 -> 카드 다시 보기
+    if (this.ui.btnMercBack) {
+      this.ui.btnMercBack.addEventListener('click', () => {
+        if (this.state !== 'merc_make_room') return;
+        this.pendingMercDefId = null;
+        this.state = 'merc_pick';
+        this._renderMercCards();
+        this._syncHud();
+      });
+    }
 
     // 디버그: [도베르만 소환] 단축 버튼 & [유닛 지정 소환] 메뉴 토글
     this.ui.btnSpawnDoberman.addEventListener('click', () => {
@@ -609,14 +737,22 @@ export class Game {
 
     // 캔버스 포인터 이벤트 (클릭 + 드래그 합치기/자리 맞교환)
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (this.state === 'gameover' || this.state === 'augment_pick') return;
+      if (
+        this.state === 'gameover' ||
+        this.state === 'augment_pick' ||
+        this.state === 'merc_pick' ||
+        this.state === 'faction_select'
+      ) {
+        return;
+      }
       const pt = this._getCanvasPoint(e.clientX, e.clientY);
       const slot = this.track.getSlotAtPoint(pt.x, pt.y);
 
+      const canDrag = this.state !== 'augment_equip' && this.state !== 'merc_make_room';
       this.dragState = {
         pointerDown: true,
         active: false,
-        fromSlotId: slot && slot.unit && this.state !== 'augment_equip' ? slot.id : null,
+        fromSlotId: slot && slot.unit && canDrag ? slot.id : null,
         unit: slot && slot.unit ? slot.unit : null,
         startX: pt.x,
         startY: pt.y,
@@ -714,7 +850,7 @@ export class Game {
         this.waveTimer = Math.max(0, this.waveTimer - dt);
         this.heroDuo.update(dt, this.track);
 
-        this.enemyManager.update(dt, this.track);
+        this.enemyManager.update(dt, this.track, (e) => this._onEnemyKilled(e, null));
         this.unitManager.update(
           dt,
           this.track,
@@ -729,8 +865,20 @@ export class Game {
           this.track,
           this.enemyManager.enemies,
           this.effects,
-          null,
-          this._onEnemyKilled,
+          {
+            gameGold: this.gold,
+            onEnemyKilled: this._onEnemyKilled,
+            onBonusGold: (amt, gx, gy) => {
+              this.gold += amt;
+              this.effects.spawnFloatingText(gx, gy - 14, `+${amt}G`, '#fde047', 11);
+            },
+            onAllySpeedPulse: (u, bonus, dur) => {
+              this.unitManager.buffAdjacentAllies(u, this.track, { speedBonus: bonus, duration: dur });
+            },
+            onAdjCritPulse: (u, bonus, dur) => {
+              this.unitManager.buffAdjacentAllies(u, this.track, { critBonus: bonus, duration: dur });
+            },
+          },
         );
         this.enemyManager.removeDeadEnemies();
 
@@ -803,6 +951,8 @@ export class Game {
     const isGameOver = this.state === 'gameover';
     const isAugPick = this.state === 'augment_pick';
     const isAugEquip = this.state === 'augment_equip';
+    const isMercPick = this.state === 'merc_pick';
+    const isMercMakeRoom = this.state === 'merc_make_room';
     const isRunning = this.state === 'running';
 
     this.ui.factionOverlay.classList.toggle('hidden', !isFactionSelect);
@@ -812,6 +962,14 @@ export class Game {
     this.ui.pausedBadge.classList.toggle('hidden', !isPaused);
     this.ui.augmentOverlay.classList.toggle('hidden', !isAugPick);
     this.ui.equipBanner.classList.toggle('hidden', !isAugEquip);
+    this.ui.mercOverlay.classList.toggle('hidden', !isMercPick);
+    this.ui.mercRoomBanner.classList.toggle('hidden', !isMercMakeRoom);
+
+    if (isMercMakeRoom && this.pendingMercDefId) {
+      const mDef = UNIT_MAP[this.pendingMercDefId];
+      this.ui.mercRoomText.textContent =
+        `빈 슬롯이 필요합니다! 필드의 유닛을 클릭해 [판매]하면 [${mDef.name}] 용병이 즉시 합류합니다.`;
+    }
 
     if (this.bossBannerTimer > 0 && !isGameOver) {
       this.ui.bossBanner.textContent = this.bossBannerMessage;
@@ -831,18 +989,18 @@ export class Game {
 
     // 선택된 유닛 액션 바 (정보 + [3합성 승급] + [판매])
     const selSlot = this.selectedSlotId !== null ? this.track.getSlotById(this.selectedSlotId) : null;
-    if (selSlot && selSlot.unit && !isAugPick && !isAugEquip && !isGameOver) {
+    if (selSlot && selSlot.unit && !isAugPick && !isAugEquip && !isMercPick && !isGameOver) {
       const u = selSlot.unit;
       const g = GRADES[u.grade];
       const augStr = u.augments.length > 0
-        ? u.augments.map((id) => AUGMENT_MAP[id]?.short || id).join('·')
-        : '증강 없음';
+        ? ` · ${u.augments.map((id) => AUGMENT_MAP[id]?.short || id).join('·')}`
+        : '';
       const buffStr = u.adjacentSupporterStacks > 0 ? ` · 공속+${u.adjacentSupporterStacks * 25}%` : '';
       const supStr = u.isGoldSupporter ? ` · 웨이브+${u.stack * 15}G` : '';
 
       this.ui.unitInfoText.textContent =
-        `[${g.label}] ${u.name} x${u.stack}${buffStr}${supStr} · ${augStr}`;
-      this.ui.btnSynthUnit.classList.toggle('hidden', !u.canRandomSynthesize);
+        `[${g.label}] ${u.name} x${u.stack}${buffStr}${supStr}${augStr} | ${u.skillDesc}`;
+      this.ui.btnSynthUnit.classList.toggle('hidden', !u.canRandomSynthesize || isMercMakeRoom);
       if (u.canRandomSynthesize) {
         const nextLabel = GRADES[g.nextGrade].label;
         this.ui.btnSynthUnit.textContent = `3합성 → ${nextLabel}`;

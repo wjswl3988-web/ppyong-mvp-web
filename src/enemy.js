@@ -1,8 +1,16 @@
 /**
- * Enemy & EnemyManager — 1차원 트랙 거리(distance) 기반 적 개체, 5웨이브 보스전, 넉백 저항 모듈
+ * Enemy & EnemyManager — 1차원 트랙 거리(distance) + 풀 상태이상 엔진
+ *
+ * 지원 상태이상:
+ * - 스턴(stunTimer): 이동 불가
+ * - 빙결(freezeTimer) & 둔화(slowTimer, slowAmount, chillHits): 이속 -15%~35%, 누적 시 1.5초 완전 빙결
+ * - 방어력 & 방깎(baseArmor, armorShred, timedArmorShred): 받는 피해 % 계산 + 방어 무시 지원
+ * - 출혈(bleedStacks, bleedTimer): 초당 최대 체력 비례 고정 도트 피해
+ * - 모래바람 도트(sandDotTimer, sandDotDps)
+ * - 받는 피해 증가 표식(vulnTimer, vulnBonus) & 현상수배(wantedBounty: 처치 시 +50G)
  */
 export class Enemy {
-  constructor(id, { distance = 0, speed = 120, radius = 11, maxHp = 100, isBoss = false } = {}) {
+  constructor(id, { distance = 0, speed = 120, radius = 11, maxHp = 100, armor = 10, isBoss = false } = {}) {
     this.id = id;
     this.distance = distance;
     this.speed = speed;
@@ -11,41 +19,195 @@ export class Enemy {
 
     this.maxHp = maxHp;
     this.hp = maxHp;
+    this.baseArmor = armor;
+    this.permArmorShred = 0;
+    this.timedArmorShred = 0;
+    this.timedArmorTimer = 0;
+
     this.isDead = false;
     this.hitFlashTimer = 0;
 
     this.knockbackRemaining = 0;
     this.knockbackTrailTimer = 0;
+
+    // 상태이상
+    this.stunTimer = 0;
+    this.freezeTimer = 0;
+    this.slowTimer = 0;
+    this.slowAmount = 0; // 0 ~ 0.5
+    this.chillHits = 0;
+
+    this.bleedStacks = 0;
+    this.bleedTimer = 0;
+    this._bleedTick = 0;
+
+    this.sandDotTimer = 0;
+    this.sandDotDps = 0;
+    this._sandTick = 0;
+
+    this.vulnTimer = 0;
+    this.vulnBonus = 0; // 0.05 ~ 0.30
+    this.wantedBounty = 0; // 서부 보안관 현상수배 (+50G)
   }
 
-  update(dt, track) {
+  get effectiveArmor() {
+    return this.baseArmor - this.permArmorShred - (this.timedArmorTimer > 0 ? this.timedArmorShred : 0);
+  }
+
+  get isStunned() {
+    return this.stunTimer > 0;
+  }
+
+  get isFrozen() {
+    return this.freezeTimer > 0;
+  }
+
+  get isSlowed() {
+    return this.slowTimer > 0 || this.freezeTimer > 0;
+  }
+
+  applyStun(duration) {
+    if (this.isDead || duration <= 0) return;
+    const eff = this.isBoss ? duration * 0.45 : duration;
+    this.stunTimer = Math.max(this.stunTimer, eff);
+  }
+
+  applyFreeze(duration = 1.5) {
+    if (this.isDead || duration <= 0) return;
+    const eff = this.isBoss ? duration * 0.55 : duration;
+    this.freezeTimer = Math.max(this.freezeTimer, eff);
+    this.chillHits = 0;
+  }
+
+  applySlow(amount, duration, { addChillStack = false, freezeAt = 4 } = {}) {
+    if (this.isDead) return;
+    this.slowAmount = Math.max(this.slowAmount, Math.min(0.55, amount));
+    this.slowTimer = Math.max(this.slowTimer, duration);
+    if (addChillStack) {
+      this.chillHits += 1;
+      if (this.chillHits >= freezeAt) {
+        this.applyFreeze(1.5);
+      }
+    }
+  }
+
+  applyArmorShred(amount, duration = 0) {
+    if (this.isDead || amount <= 0) return;
+    if (duration <= 0) {
+      this.permArmorShred = Math.min(80, Math.max(this.permArmorShred, amount));
+    } else {
+      this.timedArmorShred = Math.max(this.timedArmorShred, amount);
+      this.timedArmorTimer = Math.max(this.timedArmorTimer, duration);
+    }
+  }
+
+  applyBleed(stacks = 1, duration = 4.0) {
+    if (this.isDead) return;
+    this.bleedStacks = Math.min(8, this.bleedStacks + stacks);
+    this.bleedTimer = Math.max(this.bleedTimer, duration);
+  }
+
+  applySandDot(dps, duration = 2.5) {
+    if (this.isDead) return;
+    this.sandDotDps = Math.max(this.sandDotDps, dps);
+    this.sandDotTimer = Math.max(this.sandDotTimer, duration);
+  }
+
+  applyVulnerability(bonus, duration = 2.5) {
+    if (this.isDead) return;
+    this.vulnBonus = Math.max(this.vulnBonus, bonus);
+    this.vulnTimer = Math.max(this.vulnTimer, duration);
+  }
+
+  applyWanted(bounty = 50) {
+    if (this.isDead) return;
+    this.applyVulnerability(0.30, 8.0);
+    this.wantedBounty = Math.max(this.wantedBounty, bounty);
+  }
+
+  update(dt, track, onDotKill = null) {
     if (this.isDead) return;
 
+    // 상태이상 타이머 갱신
+    if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
+    if (this.freezeTimer > 0) this.freezeTimer = Math.max(0, this.freezeTimer - dt);
+    if (this.slowTimer > 0) {
+      this.slowTimer = Math.max(0, this.slowTimer - dt);
+      if (this.slowTimer === 0) this.slowAmount = 0;
+    }
+    if (this.timedArmorTimer > 0) {
+      this.timedArmorTimer = Math.max(0, this.timedArmorTimer - dt);
+      if (this.timedArmorTimer === 0) this.timedArmorShred = 0;
+    }
+    if (this.vulnTimer > 0) {
+      this.vulnTimer = Math.max(0, this.vulnTimer - dt);
+      if (this.vulnTimer === 0) this.vulnBonus = 0;
+    }
+
+    // 출혈: 초당 최대 체력 비례 고정 도트 피해
+    if (this.bleedTimer > 0 && this.bleedStacks > 0) {
+      this.bleedTimer = Math.max(0, this.bleedTimer - dt);
+      this._bleedTick += dt;
+      if (this._bleedTick >= 0.5) {
+        this._bleedTick -= 0.5;
+        const pct = this.isBoss ? 0.004 : 0.015;
+        const dmg = Math.max(3, this.maxHp * pct * this.bleedStacks * 0.5);
+        if (this.takeDamage(dmg, { ignoreArmorRatio: 1.0, silentFlash: true })) {
+          if (onDotKill) onDotKill(this);
+          return;
+        }
+      }
+      if (this.bleedTimer === 0) this.bleedStacks = 0;
+    }
+
+    // 모래바람 도트
+    if (this.sandDotTimer > 0) {
+      this.sandDotTimer = Math.max(0, this.sandDotTimer - dt);
+      this._sandTick += dt;
+      if (this._sandTick >= 0.5) {
+        this._sandTick -= 0.5;
+        if (this.takeDamage(this.sandDotDps * 0.5, { silentFlash: true })) {
+          if (onDotKill) onDotKill(this);
+          return;
+        }
+      }
+    }
+
+    // 이동 / 넉백 처리
     if (this.knockbackRemaining > 0.2) {
       const pushStep = Math.min(this.knockbackRemaining, Math.max(420, this.knockbackRemaining * 11) * dt);
       this.distance = Math.max(0, this.distance - pushStep);
       this.knockbackRemaining = Math.max(0, this.knockbackRemaining - pushStep);
-      if (this.distance === 0) {
-        this.knockbackRemaining = 0;
-      }
-    } else {
+      if (this.distance === 0) this.knockbackRemaining = 0;
+    } else if (!this.isStunned && !this.isFrozen) {
       this.knockbackRemaining = 0;
-      this.distance = track.normalizeDistance(this.distance + this.speed * dt);
+      const moveMult = Math.max(0.35, 1 - this.slowAmount);
+      this.distance = track.normalizeDistance(this.distance + this.speed * moveMult * dt);
     }
 
-    if (this.hitFlashTimer > 0) {
-      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
-    }
-    if (this.knockbackTrailTimer > 0) {
-      this.knockbackTrailTimer = Math.max(0, this.knockbackTrailTimer - dt);
-    }
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    if (this.knockbackTrailTimer > 0) this.knockbackTrailTimer = Math.max(0, this.knockbackTrailTimer - dt);
   }
 
-  takeDamage(amount) {
-    if (this.isDead) return false;
+  /**
+   * 방어력 + 받는 피해 증가 표식 반영 피격 처리
+   */
+  takeDamage(rawAmount, { ignoreArmorRatio = 0, silentFlash = false } = {}) {
+    if (this.isDead || rawAmount <= 0) return false;
 
-    this.hp = Math.max(0, this.hp - amount);
-    this.hitFlashTimer = 0.09;
+    const effArmor = this.effectiveArmor * (1 - Math.max(0, Math.min(1, ignoreArmorRatio)));
+    let armorMult = 1;
+    if (effArmor >= 0) {
+      armorMult = 100 / (100 + effArmor);
+    } else {
+      armorMult = 1 + Math.min(0.65, -effArmor / 100);
+    }
+
+    const vulnMult = 1 + (this.vulnTimer > 0 ? this.vulnBonus : 0);
+    const finalDmg = Math.max(1, rawAmount * armorMult * vulnMult);
+
+    this.hp = Math.max(0, this.hp - finalDmg);
+    if (!silentFlash) this.hitFlashTimer = 0.085;
 
     if (this.hp <= 0) {
       this.isDead = true;
@@ -54,11 +216,6 @@ export class Enemy {
     return false;
   }
 
-  /**
-   * 트랙 넉백 적용
-   * - 보스는 일반 넉백에 강한 저항력(20%만 적용)
-   * - 피버 타임 PERFECT 뿅망치(isPerfectHammer = true)에는 저항을 뚫고 크게 밀려남(85% 적용)
-   */
   applyKnockback(amount, { isPerfectHammer = false } = {}) {
     if (this.isDead || amount <= 0) return;
     let effective = amount;
@@ -109,22 +266,21 @@ export class EnemyManager {
       speed: this.baseSpeed + (this.wave - 1) * 4,
       radius: 11,
       maxHp: this.currentMaxHp,
+      armor: 8 + this.wave * 2,
       isBoss: false,
     });
     this.enemies.push(enemy);
     return enemy;
   }
 
-  /**
-   * 5의 배수 웨이브(5, 10, 15...) 전용 거대 BOSS 스폰
-   */
   spawnBoss(track) {
     const bossHp = Math.round(this.currentMaxHp * 16);
     const boss = new Enemy(this._nextId++, {
       distance: 0,
       speed: Math.round((this.baseSpeed + (this.wave - 1) * 3) * 0.72),
-      radius: 30, // 일반 적(11px) 대비 약 3배 크기
+      radius: 30,
       maxHp: bossHp,
+      armor: 32 + this.wave * 4,
       isBoss: true,
     });
     this.enemies.push(boss);
@@ -143,7 +299,7 @@ export class EnemyManager {
     this.enemies = this.enemies.filter((e) => !e.isDead);
   }
 
-  update(dt, track) {
+  update(dt, track, onDotKill = null) {
     const interval = this.currentSpawnInterval;
     this.spawnTimer += dt;
     while (this.spawnTimer >= interval) {
@@ -152,7 +308,7 @@ export class EnemyManager {
     }
 
     for (let i = 0; i < this.enemies.length; i++) {
-      this.enemies[i].update(dt, track);
+      this.enemies[i].update(dt, track, onDotKill);
     }
 
     this.removeDeadEnemies();

@@ -1,5 +1,7 @@
+import { applyUnitSkillOnHit } from './skills.js';
+
 /**
- * Projectile & ProjectileManager — 유도탄 + 3갈래 직선 분열탄 + 광역 폭발탄 + 처형자 치명타 지원
+ * Projectile & ProjectileManager — 42종 고유 스킬 명중 처리 + 닥스훈트 로켓 트레일/폭발 모듈
  */
 export class Projectile {
   constructor({
@@ -12,6 +14,7 @@ export class Projectile {
     damage = 35,
     speed = 560,
     radius = 5,
+    unit = null,
     isOverdriveShot = false,
     isPerfectShot = false,
     hasExplosive = false,
@@ -30,11 +33,12 @@ export class Projectile {
     this.damage = damage;
     this.speed = speed;
     this.radius = radius;
+    this.unit = unit;
     this.isOverdriveShot = isOverdriveShot;
     this.isPerfectShot = isPerfectShot;
     this.hasExplosive = hasExplosive;
     this.hasExecute = hasExecute;
-    this.rocketType = rocketType; // 'dachshund' 등 전용 투사체 스프라이트
+    this.rocketType = rocketType;
     this.angle = Math.atan2(vy, vx);
     this.trailTimer = 0;
     this.alive = true;
@@ -43,36 +47,64 @@ export class Projectile {
     this.lastTargetY = y;
   }
 
-  _applyHit(enemy, hitX, hitY, enemies, track, effects, rhythm, onEnemyKilled) {
-    const isExec = this.hasExecute && enemy.hp / enemy.maxHp <= 0.4;
-    const dmg = isExec ? this.damage * 3 : this.damage;
-    const killed = enemy.takeDamage(dmg);
+  _applyHit(enemy, hitX, hitY, enemies, track, effects, ctx) {
+    let baseDmg = this.damage;
+    const isExecAug = this.hasExecute && enemy.hp / enemy.maxHp <= 0.4;
+    if (isExecAug) baseDmg *= 3;
 
-    if (isExec && effects) {
+    let ignoreArmorRatio = 0;
+    let isCrit = false;
+    let executeKill = false;
+    let extraTag = null;
+
+    if (this.unit) {
+      const skillRes = applyUnitSkillOnHit({
+        unit: this.unit,
+        target: enemy,
+        hitX,
+        hitY,
+        baseDamage: baseDmg,
+        enemies,
+        track,
+        effects,
+        gameGold: ctx?.gameGold ?? 0,
+        onBonusGold: ctx?.onBonusGold,
+        onEnemyKilled: ctx?.onEnemyKilled,
+        onAllySpeedPulse: ctx?.onAllySpeedPulse,
+        onAdjCritPulse: ctx?.onAdjCritPulse,
+      });
+      baseDmg = skillRes.damage;
+      ignoreArmorRatio = skillRes.ignoreArmorRatio;
+      isCrit = skillRes.isCrit;
+      executeKill = skillRes.executeKill;
+      extraTag = skillRes.extraTag;
+    }
+
+    const killed = executeKill
+      ? enemy.takeDamage(enemy.hp + 9999, { ignoreArmorRatio: 1.0 })
+      : enemy.takeDamage(baseDmg, { ignoreArmorRatio });
+
+    if (extraTag && effects) {
+      effects.spawnFloatingText(hitX, hitY - 18, extraTag.text, extraTag.color, 12);
+    } else if (isExecAug && effects) {
       effects.spawnFloatingText(hitX, hitY - 16, 'EXEC!', '#f43f5e', 13);
+    } else if (isCrit && effects) {
+      effects.spawnFloatingText(hitX, hitY - 14, 'CRIT!', '#fde047', 11);
     }
 
-    if (this.isOverdriveShot) {
-      if (effects) effects.spawnOverdriveSpark(hitX, hitY);
-    } else if (rhythm) {
-      rhythm.addFeverGauge(killed ? 8.5 : 2.5);
+    if (this.isOverdriveShot && effects) {
+      effects.spawnOverdriveSpark(hitX, hitY);
     }
 
-    if (killed && onEnemyKilled) {
-      onEnemyKilled(enemy);
+    if (killed && ctx?.onEnemyKilled) {
+      ctx.onEnemyKilled(enemy, this.unit);
     }
 
-    // 닥스훈트 로켓 명중 시 소형 폭발 충격파 + 미세 넉백
-    if (this.rocketType === 'dachshund') {
-      if (!killed) {
-        enemy.applyKnockback(22, { isPerfectHammer: false });
-      }
-      if (effects && !this.hasExplosive) {
-        effects.spawnExplosion(hitX, hitY, 48);
-      }
+    if (this.rocketType === 'dachshund' && effects && !this.hasExplosive) {
+      effects.spawnExplosion(hitX, hitY, 50);
     }
 
-    // [광역 폭발탄]: 주변 반경 내 모든 적에게 스플래시 데미지 + 붉은 폭발 이펙트
+    // [광역 폭발탄] 증강
     if (this.hasExplosive) {
       const splashRadius = 68;
       const splashSq = splashRadius * splashRadius;
@@ -89,25 +121,29 @@ export class Projectile {
         if (dx * dx + dy * dy <= splashSq) {
           const splashExec = this.hasExecute && other.hp / other.maxHp <= 0.4;
           const sKilled = other.takeDamage(splashExec ? splashDmg * 3 : splashDmg);
-          if (splashExec && effects) {
-            effects.spawnFloatingText(pt.x, pt.y - 14, 'EXEC!', '#f43f5e', 11);
-          }
-          if (sKilled && onEnemyKilled) onEnemyKilled(other);
+          if (sKilled && ctx?.onEnemyKilled) ctx.onEnemyKilled(other, this.unit);
         }
       }
     }
   }
 
-  update(dt, track, enemies, effects, rhythm, onEnemyKilled) {
+  update(dt, track, enemies, effects, ctx) {
     if (!this.alive) return;
 
-    // 1. 직선 분열탄 (3갈래 좌/우 사이드 샷)
     if (this.isDirectional) {
       const stepX = this.vx * dt;
       const stepY = this.vy * dt;
       this.x += stepX;
       this.y += stepY;
       this.traveled += Math.hypot(stepX, stepY);
+
+      if (this.rocketType === 'dachshund' && effects) {
+        this.trailTimer -= dt;
+        if (this.trailTimer <= 0) {
+          this.trailTimer = 0.022;
+          effects.spawnRocketTrail(this.x, this.y, this.angle);
+        }
+      }
 
       if (this.traveled >= this.maxTravel) {
         this.alive = false;
@@ -122,7 +158,7 @@ export class Projectile {
         const dy = pt.y - this.y;
         const hitR = e.radius + this.radius + 3;
         if (dx * dx + dy * dy <= hitR * hitR) {
-          this._applyHit(e, pt.x, pt.y, enemies, track, effects, rhythm, onEnemyKilled);
+          this._applyHit(e, pt.x, pt.y, enemies, track, effects, ctx);
           this.alive = false;
           return;
         }
@@ -130,7 +166,6 @@ export class Projectile {
       return;
     }
 
-    // 2. 타겟 유도탄 (중앙 메인 샷)
     if (this.target && !this.target.isDead) {
       const pt = track.getPointAtDistance(this.target.distance);
       this.lastTargetX = pt.x;
@@ -145,16 +180,7 @@ export class Projectile {
 
     if (dist <= step + hitRadius * 0.5) {
       if (this.target && !this.target.isDead) {
-        this._applyHit(
-          this.target,
-          this.lastTargetX,
-          this.lastTargetY,
-          enemies,
-          track,
-          effects,
-          rhythm,
-          onEnemyKilled,
-        );
+        this._applyHit(this.target, this.lastTargetX, this.lastTargetY, enemies, track, effects, ctx);
       }
       this.alive = false;
       return;
@@ -164,7 +190,6 @@ export class Projectile {
     this.x += (dx / dist) * step;
     this.y += (dy / dist) * step;
 
-    // 닥스훈트 로켓 비행 중 꽁무니 불꽃·연기 파티클
     if (this.rocketType === 'dachshund' && effects) {
       this.trailTimer -= dt;
       if (this.trailTimer <= 0) {
@@ -190,9 +215,9 @@ export class ProjectileManager {
     return proj;
   }
 
-  update(dt, track, enemies, effects, rhythm, onEnemyKilled) {
+  update(dt, track, enemies, effects, ctx) {
     for (let i = 0; i < this.projectiles.length; i++) {
-      this.projectiles[i].update(dt, track, enemies, effects, rhythm, onEnemyKilled);
+      this.projectiles[i].update(dt, track, enemies, effects, ctx);
     }
     if (this.projectiles.length > 0) {
       this.projectiles = this.projectiles.filter((p) => p.alive);

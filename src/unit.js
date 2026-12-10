@@ -1,10 +1,14 @@
-import { GRADES, UNIT_MAP, RECIPES, pickRandomUnitByGrade, rollSummonUnitDef } from './roster.js';
+import {
+  GRADES,
+  UNIT_MAP,
+  RECIPES,
+  pickRandomUnitByGrade,
+  rollSummonUnitDef,
+  getRecipesForFaction,
+} from './roster.js';
 import { CombatFSM, getFormationLayout } from './animator.js';
+import { updatePeriodicUnitSkill, firePiercingSkillBeam } from './skills.js';
 
-/**
- * Unit & UnitManager — 5등급 캐릭터, 1칸 최대 3마리 삼각형 대형(0.12s 시차 독립 5단계 FSM),
- * 드래그 합치기/스왑, 랜덤 3합성, 확정 조합 레시피, 증강 승계, 골드 서포터 모듈
- */
 export const MAX_UNIT_AUGMENTS = 3;
 export const SUPPORTER_SPEED_PER_STACK = 0.25;
 export const SUPPORTER_GOLD_PER_STACK = 15;
@@ -34,19 +38,28 @@ export class Unit {
     this.name = def.name;
     this.grade = def.grade;
     this.side = def.side;
+    this.skillDesc = def.skillDesc || '';
     this.maxStack = def.maxStack;
     this._stack = Math.max(1, Math.min(def.maxStack, stack));
     this.damage = def.damage;
     this.fireInterval = def.fireInterval;
+    this.rangeMult = def.rangeMult ?? 1.0;
     this.isGoldSupporter = def.isGoldSupporter;
+    this.isLevitating = def.isLevitating;
 
     this.isOverdrive = false;
     this.overdriveSpeedMultiplier = 1.5;
     this.adjacentSupporterStacks = 0;
 
-    this.augments = augments.slice(0, MAX_UNIT_AUGMENTS);
+    // 스킬 누적 상태
+    this.hitCounter = 0;
+    this.killCount = 0;
+    this.tempSpeedTimer = 0;
+    this.tempSpeedBonus = 0;
+    this.tempCritTimer = 0;
+    this.tempCritBonus = 0;
 
-    // 각 중첩 미니 유닛별 독립 5단계 CombatFSM (0.12초 시차)
+    this.augments = augments.slice(0, MAX_UNIT_AUGMENTS);
     this.members = [];
     this._syncMembers();
 
@@ -95,15 +108,21 @@ export class Unit {
   }
 
   get speedBuffMultiplier() {
-    return 1 + this.adjacentSupporterStacks * SUPPORTER_SPEED_PER_STACK;
+    let mult = 1 + this.adjacentSupporterStacks * SUPPORTER_SPEED_PER_STACK;
+    if (this.tempSpeedTimer > 0) mult += this.tempSpeedBonus;
+    // 도베르만 야쿠자 이레즈미: 처치 10마리당 공속 +1% 영구 증가
+    if (this.defId === 'dog_doberman_yakuza' && this.killCount > 0) {
+      mult += Math.floor(this.killCount / 10) * 0.01;
+    }
+    return mult;
   }
 
   get sellValue() {
     return this.gradeInfo.sellPerUnit * this.stack;
   }
 
-  get isDoberman() {
-    return this.defId === 'dog_doberman_yakuza' || this.defId === 'dog_doberman_base';
+  get isDobermanRocket() {
+    return this.defId === 'dog_doberman_base';
   }
 
   countAugment(augId) {
@@ -135,7 +154,7 @@ export class Unit {
     const rapidStacks = this.countAugment('rapid');
     const rapidMult = Math.pow(2, rapidStacks);
     const odMult = this.isOverdrive ? this.overdriveSpeedMultiplier : 1;
-    return Math.max(0.12, this.fireInterval / (rapidMult * odMult * this.speedBuffMultiplier));
+    return Math.max(0.10, this.fireInterval / (rapidMult * odMult * this.speedBuffMultiplier));
   }
 
   findTarget(cx, cy, range, enemies, track) {
@@ -146,31 +165,15 @@ export class Unit {
     for (let i = 0; i < enemies.length; i++) {
       const enemy = enemies[i];
       if (enemy.isDead) continue;
-
       const pt = track.getPointAtDistance(enemy.distance);
       const dx = pt.x - cx;
       const dy = pt.y - cy;
-
       if (dx * dx + dy * dy <= rangeSq && enemy.distance > bestDistance) {
         bestDistance = enemy.distance;
         bestTarget = enemy;
       }
     }
-
     return bestTarget;
-  }
-
-  hasEnemyWithinRadius(cx, cy, radius, enemies, track) {
-    const rSq = radius * radius;
-    for (let i = 0; i < enemies.length; i++) {
-      const enemy = enemies[i];
-      if (enemy.isDead) continue;
-      const pt = track.getPointAtDistance(enemy.distance);
-      const dx = pt.x - cx;
-      const dy = pt.y - cy;
-      if (dx * dx + dy * dy <= rSq) return true;
-    }
-    return false;
   }
 
   computeDamageFor(enemy, baseDamage) {
@@ -180,9 +183,6 @@ export class Unit {
     return { amount: baseDamage, isExecute: false };
   }
 
-  /**
-   * 개별 미니 유닛이 5번 프레임(FIRE)에 도달하는 정확한 순간 발사
-   */
   fireMemberShot(originX, originY, target, range, track, enemies, projectileManager, rhythm, effects, onEnemyKilled) {
     const targetPt = track.getPointAtDistance(target.distance);
     const aimAngle = Math.atan2(targetPt.y - originY, targetPt.x - originX);
@@ -196,12 +196,69 @@ export class Unit {
     const hasLaser = this.hasAugment('laser');
     const hasExecute = this.hasAugment('execute');
 
-    const angles = hasSplit3
-      ? [aimAngle - 0.24, aimAngle, aimAngle + 0.24]
-      : [aimAngle];
+    // 특수 선형 관통 신화 스킬 (아즈텍 투창 / 조선 대장군 초승달 검기 / 메카 관통 레이저)
+    if (this.defId === 'dog_baekgu_general') {
+      firePiercingSkillBeam({
+        unit: this,
+        originX,
+        originY,
+        angle: aimAngle,
+        length: 920,
+        color: '#38bdf8',
+        width: 14,
+        ignoreArmorRatio: 1.0,
+        enemies,
+        track,
+        effects,
+        onEnemyKilled,
+      });
+      return;
+    }
 
-    // 1. [관통 레이저]
-    if (hasLaser) {
+    if (this.defId === 'cat_savannah_aztec') {
+      firePiercingSkillBeam({
+        unit: this,
+        originX,
+        originY,
+        angle: aimAngle,
+        length: range * 1.45,
+        color: '#facc15',
+        width: 9,
+        ignoreArmorRatio: 0.25,
+        enemies,
+        track,
+        effects,
+        onEnemyKilled,
+      });
+      return;
+    }
+
+    if (this.defId === 'dog_collie_mecha') {
+      // 관통 레이저(방어 50% 무시) + 유도 미사일 동시 발사
+      firePiercingSkillBeam({
+        unit: this,
+        originX,
+        originY,
+        angle: aimAngle,
+        length: range * 1.25,
+        color: '#f43f5e',
+        width: 9,
+        ignoreArmorRatio: 0.5,
+        enemies,
+        track,
+        effects,
+        onEnemyKilled,
+      });
+    }
+
+    // 기관단총 3점사 (도베르만 야쿠자) 또는 3갈래 증강
+    let angles = [aimAngle];
+    if (hasSplit3 || this.defId === 'dog_doberman_yakuza') {
+      angles = [aimAngle - 0.16, aimAngle, aimAngle + 0.16];
+    }
+
+    // [관통 레이저] 증강
+    if (hasLaser && !this.isDobermanRocket) {
       const beamLength = range * 1.15;
       for (const ang of angles) {
         const endX = originX + Math.cos(ang) * beamLength;
@@ -223,7 +280,7 @@ export class Unit {
             if (isExecute && effects) {
               effects.spawnFloatingText(pt.x, pt.y - 16, 'EXEC!', '#f43f5e', 12);
             }
-            if (killed && onEnemyKilled) onEnemyKilled(e);
+            if (killed && onEnemyKilled) onEnemyKilled(e, this);
             if (hasExplosive) {
               this._triggerSplash(pt.x, pt.y, e, enemies, track, effects, onEnemyKilled);
             }
@@ -233,16 +290,14 @@ export class Unit {
       return;
     }
 
-    // 2. 투사체 발사 (도베르만은 바주카포 총구에서 닥스훈트 로켓 발사!)
-    const speed = this.isDoberman ? 490 : (overdrive ? 700 : 580);
+    const speed = this.isDobermanRocket ? 490 : (overdrive ? 700 : 580);
     const isHighTier = this.grade === 'legendary' || this.grade === 'mythic';
-    const radius = this.isDoberman ? 12 : (isHighTier ? 7.5 : (overdrive ? 6.5 : 5));
+    const radius = this.isDobermanRocket ? 12 : (isHighTier ? 7.5 : (overdrive ? 6.5 : 5));
     const midIdx = Math.floor(angles.length / 2);
 
-    // 도베르만 바주카포 총구 위치 오프셋
     const facingRight = Math.cos(aimAngle) > 0.1;
-    const muzzleX = this.isDoberman ? originX + (facingRight ? 20 : -20) : originX;
-    const muzzleY = this.isDoberman ? originY - 4 : originY;
+    const muzzleX = this.isDobermanRocket ? originX + (facingRight ? 20 : -20) : originX;
+    const muzzleY = this.isDobermanRocket ? originY - 4 : originY;
 
     angles.forEach((ang, idx) => {
       const isCenter = idx === midIdx;
@@ -252,15 +307,16 @@ export class Unit {
         target: isCenter ? target : null,
         vx: isCenter ? 0 : Math.cos(ang) * speed,
         vy: isCenter ? 0 : Math.sin(ang) * speed,
-        maxTravel: range * 1.28,
+        maxTravel: range * 1.3,
         damage: this.damage,
         speed,
         radius,
+        unit: this,
         isOverdriveShot: overdrive || isHighTier,
         isPerfectShot: isPerfectShot || this.grade === 'mythic',
         hasExplosive,
         hasExecute,
-        rocketType: this.isDoberman ? 'dachshund' : null,
+        rocketType: this.isDobermanRocket ? 'dachshund' : null,
       });
     });
   }
@@ -281,18 +337,23 @@ export class Unit {
       if (dx * dx + dy * dy <= splashSq) {
         const { amount } = this.computeDamageFor(e, splashDmg);
         const killed = e.takeDamage(amount);
-        if (killed && onEnemyKilled) onEnemyKilled(e);
+        if (killed && onEnemyKilled) onEnemyKilled(e, this);
       }
     }
   }
 
-  update(dt, slot, range, enemies, track, projectileManager, rhythm, effects, onEnemyKilled) {
-    if (this.recoil > 0) {
-      this.recoil = Math.max(0, this.recoil - dt * 7);
+  update(dt, slot, baseRange, enemies, track, projectileManager, rhythm, effects, onEnemyKilled) {
+    if (this.recoil > 0) this.recoil = Math.max(0, this.recoil - dt * 7);
+    if (this.tempSpeedTimer > 0) {
+      this.tempSpeedTimer = Math.max(0, this.tempSpeedTimer - dt);
+      if (this.tempSpeedTimer === 0) this.tempSpeedBonus = 0;
+    }
+    if (this.tempCritTimer > 0) {
+      this.tempCritTimer = Math.max(0, this.tempCritTimer - dt);
+      if (this.tempCritTimer === 0) this.tempCritBonus = 0;
     }
 
-    const alertRange = range * 1.35;
-    const hasEnemyInAlert = this.hasEnemyWithinRadius(slot.cx, slot.cy, alertRange, enemies, track);
+    const range = baseRange * this.rangeMult;
     const target = this.findTarget(slot.cx, slot.cy, range, enemies, track);
     const attackCooldown = this.currentFireInterval;
     const formation = getFormationLayout(this.stack, slot.size);
@@ -309,7 +370,6 @@ export class Unit {
       }
 
       const shouldFireNow = fsm.update(dt, {
-        hasEnemyInAlert,
         targetInAttackRange: Boolean(target),
         attackCooldown,
       });
@@ -330,7 +390,10 @@ export class Unit {
       }
     }
 
-    // [충격파 지진파] 증강: 4초 주기 자체 충격파 & 넉백
+    // 주기적 발동형 고유 스킬 (설원의 냉기 여제 3초마다 광역 빙결 등)
+    updatePeriodicUnitSkill(this, slot, dt, { enemies, track, effects });
+
+    // [충격파 지진파] 증강
     const quakeStacks = this.countAugment('quake');
     if (quakeStacks > 0) {
       this.quakeCooldown -= dt;
@@ -356,7 +419,7 @@ export class Unit {
               effects.spawnFloatingText(pt.x, pt.y - 16, 'EXEC!', '#f43f5e', 12);
             }
             if (killed) {
-              if (onEnemyKilled) onEnemyKilled(e);
+              if (onEnemyKilled) onEnemyKilled(e, this);
             } else {
               e.applyKnockback(knockbackDist, { isPerfectHammer: false });
             }
@@ -383,6 +446,14 @@ export class UnitManager {
         slot.unit = null;
       }
     }
+  }
+
+  canPlaceOrStack(defId, track) {
+    const def = UNIT_MAP[defId];
+    if (!def) return false;
+    const hasEmpty = track.slots.some((s) => !s.unit);
+    if (hasEmpty) return true;
+    return def.maxStack > 1 && track.slots.some((s) => s.unit && s.unit.defId === defId && s.unit.canStackMore);
   }
 
   addOrStackUnit(defId, track, { preferredSlot = null, count = 1, inheritedAugments = [] } = {}) {
@@ -436,12 +507,7 @@ export class UnitManager {
 
   summonRandom(track, preferredSlot = null, faction = 'dog') {
     const def = rollSummonUnitDef(faction);
-    const hasEmpty = track.slots.some((s) => !s.unit);
-    const canAutoStack =
-      def.maxStack > 1 &&
-      track.slots.some((s) => s.unit && s.unit.defId === def.id && s.unit.canStackMore);
-
-    if (!hasEmpty && !canAutoStack) return null;
+    if (!this.canPlaceOrStack(def.id, track)) return null;
     return this.addOrStackUnit(def.id, track, { preferredSlot, count: 1 });
   }
 
@@ -510,10 +576,8 @@ export class UnitManager {
 
   getCraftableRecipes(faction = null) {
     const inv = this.getInventoryCounts();
-    return RECIPES.filter((r) => {
-      if (faction && UNIT_MAP[r.resultId]?.side !== faction) return false;
-      return this.canCraftRecipe(r, inv);
-    });
+    const list = faction ? getRecipesForFaction(faction) : RECIPES;
+    return list.filter((r) => this.canCraftRecipe(r, inv));
   }
 
   craftRecipe(recipe, track) {
@@ -594,6 +658,28 @@ export class UnitManager {
         if (nb && nb.unit) {
           nb.unit.adjacentSupporterStacks += slot.unit.stack;
           this.buffLinks.push({ fromSlot: slot, toSlot: nb });
+        }
+      }
+    }
+  }
+
+  /**
+   * 푸들 음파 링: 주변 아군 공속 +12% (2초) / 웰시코기 제빵사: 인접 아군 치명타 +15% (4초)
+   */
+  buffAdjacentAllies(sourceUnit, track, { speedBonus = 0, critBonus = 0, duration = 2.0 }) {
+    const srcSlot = track.getSlotById(sourceUnit.slotId);
+    if (!srcSlot) return;
+    for (const s of track.slots) {
+      if (!s.unit) continue;
+      const dist = Math.abs(s.row - srcSlot.row) + Math.abs(s.col - srcSlot.col);
+      if (dist <= 1) {
+        if (speedBonus > 0) {
+          s.unit.tempSpeedBonus = Math.max(s.unit.tempSpeedBonus, speedBonus);
+          s.unit.tempSpeedTimer = Math.max(s.unit.tempSpeedTimer, duration);
+        }
+        if (critBonus > 0) {
+          s.unit.tempCritBonus = Math.max(s.unit.tempCritBonus, critBonus);
+          s.unit.tempCritTimer = Math.max(s.unit.tempCritTimer, duration);
         }
       }
     }

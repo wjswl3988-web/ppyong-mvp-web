@@ -339,9 +339,15 @@ export class Renderer {
         const my = slot.cy + pos.oy;
 
         // 전용 프레임 시트가 있는 유닛은 코드 기반 흔들림/바운스를 완전히 비활성화 (제자리 묵직하게 고정)
-        const bounceY = !fiveSheet && unit.isGoldSupporter
-          ? -Math.abs(Math.sin(elapsedTime * Math.PI * 2 + m * 0.7)) * 3
-          : 0;
+        // 설원의 냉기 여제는 공중 부양 모션 적용
+        let bounceY = 0;
+        if (!fiveSheet) {
+          if (unit.isLevitating) {
+            bounceY = Math.sin(elapsedTime * 3.5) * 4.5 - 2;
+          } else if (unit.isGoldSupporter) {
+            bounceY = -Math.abs(Math.sin(elapsedTime * Math.PI * 2 + m * 0.7)) * 3;
+          }
+        }
 
         // 5단계 전투 상태에 따른 프로시저럴 포즈 (시트 없는 일반 캐릭터에만 적용)
         let sx = 1;
@@ -687,6 +693,7 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, enemy.radius, 0, Math.PI * 2);
       if (isFlashing) ctx.fillStyle = '#ffffff';
+      else if (enemy.isFrozen) ctx.fillStyle = '#67e8f9';
       else if (enemy.isBoss) ctx.fillStyle = '#be123c';
       else ctx.fillStyle = isDanger ? '#ff3b3b' : '#ef4444';
       ctx.fill();
@@ -694,8 +701,50 @@ export class Renderer {
       ctx.lineWidth = enemy.isBoss ? 3.5 : 2;
       ctx.strokeStyle = isFlashing
         ? '#fef08a'
-        : (enemy.isBoss ? '#fde047' : (enemy.knockbackTrailTimer > 0 ? '#fde047' : '#24141d'));
+        : (enemy.isFrozen
+            ? '#ecfeff'
+            : (enemy.isSlowed
+                ? '#38bdf8'
+                : (enemy.isBoss ? '#fde047' : (enemy.knockbackTrailTimer > 0 ? '#fde047' : '#24141d'))));
       ctx.stroke();
+
+      // 상태이상 시각 표시 (빙결 얼음 블록 / 기절 별 / 방깎 보라 링 / 출혈 점 / 현상수배)
+      if (enemy.isFrozen) {
+        const s = enemy.radius * 1.15;
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(pt.x - s, pt.y - s, s * 2, s * 2);
+        ctx.strokeRect(pt.x - s, pt.y - s, s * 2, s * 2);
+      }
+      if (enemy.isStunned) {
+        ctx.fillStyle = '#fde047';
+        ctx.font = '900 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('★', pt.x, pt.y - enemy.radius - 13);
+      }
+      if (enemy.bleedStacks > 0) {
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(pt.x + enemy.radius * 0.65, pt.y + enemy.radius * 0.55, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (enemy.permArmorShred > 0 || enemy.timedArmorTimer > 0) {
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, enemy.radius + 3.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (enemy.wantedBounty > 0) {
+        ctx.fillStyle = '#facc15';
+        ctx.font = '900 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('WANTED', pt.x, pt.y + enemy.radius + 11);
+      }
 
       if (!isFlashing) {
         ctx.beginPath();

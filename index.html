@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>냥아치 vs 개야치 · 진영 분리 &amp; 닥스훈트 로켓 프로토타입</title>
-  <link rel="stylesheet" href="./style.css?v=stage4d" />
+  <title>냥아치 vs 개야치 · 용병 크로스 합체 &amp; 42종 스킬 프로토타입</title>
+  <link rel="stylesheet" href="./style.css?v=stage5" />
 </head>
 <body>
   <div class="app-shell">
@@ -85,16 +85,34 @@
         </div>
       </div>
 
+      <!-- 용병 영입 시 18칸 만석 -> 판매 유도 배너 -->
+      <div class="equip-banner hidden" id="merc-room-banner">
+        <span class="equip-banner-text" id="merc-room-text">빈 슬롯이 필요합니다. 유닛을 판매하세요!</span>
+        <div class="equip-banner-actions">
+          <button type="button" class="banner-btn" id="btn-merc-back">용병 카드 다시 보기</button>
+        </div>
+      </div>
+
       <!-- 디버그 테스트 버튼 (우측 하단) -->
       <div class="debug-panel">
         <button type="button" class="debug-btn gold-debug" id="btn-add-gold">+500 G</button>
-        <button type="button" class="debug-btn doberman-debug" id="btn-spawn-doberman">도베르만 소환</button>
+        <button type="button" class="debug-btn doberman-debug" id="btn-spawn-doberman">도베르만 즉시 소환</button>
         <button type="button" class="debug-btn spawner-debug" id="btn-toggle-spawner">유닛 지정 소환</button>
+        <button type="button" class="debug-btn" id="btn-swap-faction">진영 전환</button>
         <button type="button" class="debug-btn legend-debug" id="btn-legend-materials">전설 재료 소환</button>
         <button type="button" class="debug-btn boss-debug" id="btn-goto-boss">WAVE 5 보스</button>
         <button type="button" class="debug-btn wave-debug" id="btn-skip-wave">웨이브 완료</button>
         <button type="button" class="debug-btn accent" id="btn-spawn-10">+10마리</button>
         <button type="button" class="debug-btn" id="btn-toggle-pause">일시정지</button>
+      </div>
+
+      <!-- 5웨이브 보스 처치 보상: 타 진영 용병 3지선다 (리롤 없음) -->
+      <div class="augment-overlay hidden" id="merc-overlay">
+        <div class="augment-modal merc-modal">
+          <h2 class="wave-clear-title" id="merc-title">BOSS 처치 보상 · 타 진영 용병 영입</h2>
+          <p class="augment-guide">상대 진영 용병 1마리를 영입합니다 (리롤 불가 · 크로스 합체 신화/전설 재료로 활용 가능!)</p>
+          <div class="augment-cards" id="merc-cards"></div>
+        </div>
       </div>
 
       <!-- 시작 시 진영 선택 모달 -->
@@ -155,6 +173,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=stage4d"></script>
+  <script type="module" src="./src/main.js?v=stage5"></script>
 </body>
 </html>

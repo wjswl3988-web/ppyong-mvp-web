@@ -1,0 +1,450 @@
+/**
+ * skills.js — 42종 유닛(고양이 22 + 강아지 20) 고유 스킬 & 상태이상 실행 엔진
+ */
+
+function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
+  const vx = x2 - x1;
+  const vy = y2 - y1;
+  const wx = px - x1;
+  const wy = py - y1;
+  const lenSq = vx * vx + vy * vy;
+  if (lenSq <= 0.0001) return wx * wx + wy * wy;
+  const t = Math.max(0, Math.min(1, (wx * vx + wy * vy) / lenSq));
+  const cx = x1 + t * vx;
+  const cy = y1 + t * vy;
+  const dx = px - cx;
+  const dy = py - cy;
+  return dx * dx + dy * dy;
+}
+
+/**
+ * 명중 시 42종 개별 고유 스킬 계산 및 적용
+ * @returns {{ damage, ignoreArmorRatio, isCrit, executeKill, extraTag }}
+ */
+export function applyUnitSkillOnHit({
+  unit,
+  target,
+  hitX,
+  hitY,
+  baseDamage,
+  enemies,
+  track,
+  effects,
+  gameGold,
+  onBonusGold,
+  onEnemyKilled,
+  onAllySpeedPulse,
+  onAdjCritPulse,
+}) {
+  unit.hitCounter = (unit.hitCounter || 0) + 1;
+
+  let dmg = baseDamage;
+  let ignoreArmorRatio = 0;
+  let critChance = unit.tempCritBonus > 0 ? unit.tempCritBonus : 0;
+  let critMult = 1.75;
+  let isCrit = false;
+  let executeKill = false;
+  let extraTag = null;
+
+  // 처치 비례 영구 공격력 증가 (사바나캣 아즈텍 전사: 10마리당 +1%)
+  if (unit.defId === 'cat_savannah_aztec' && unit.killCount > 0) {
+    dmg *= 1 + Math.floor(unit.killCount / 10) * 0.01;
+  }
+
+  switch (unit.defId) {
+    // ===== 🐱 냥아치 파 (22종) =====
+    case 'cat_tuxedo':
+      if (unit.hitCounter % 2 === 0) critChance += 0.20;
+      break;
+
+    case 'cat_cheese':
+      target.applyKnockback(14);
+      break;
+
+    case 'cat_munchkin':
+      if (unit.hitCounter % 3 === 0) target.applyBleed(1, 3.5);
+      break;
+
+    case 'cat_scottish':
+      target.applyVulnerability(0.05, 2.0);
+      break;
+
+    case 'cat_tuxedo_gun':
+      if (unit.hitCounter % 4 === 0) {
+        dmg += target.hp * 0.08;
+        extraTag = { text: 'SNIPE!', color: '#c084fc' };
+      }
+      break;
+
+    case 'cat_scottish_fisher':
+      if (Math.random() < 0.05 && onBonusGold) {
+        onBonusGold(5, hitX, hitY);
+      }
+      break;
+
+    case 'cat_exotic_boxer':
+      if (Math.random() < 0.15) {
+        target.applyStun(1.0);
+        extraTag = { text: 'STUN', color: '#fde047' };
+      }
+      break;
+
+    case 'cat_bengal':
+      critChance += 0.25;
+      critMult = 2.0;
+      break;
+
+    case 'cat_rusblue':
+      target.applySlow(0.25, 2.5);
+      break;
+
+    case 'cat_sphynx':
+      target.applyArmorShred(10, 3.0);
+      break;
+
+    case 'cat_exotic_champ':
+      if (Math.random() < 0.22) {
+        _forEnemiesInRadius(hitX, hitY, 58, enemies, track, (e) => e.applyStun(1.2));
+        if (effects) effects.spawnUnitQuake(hitX, hitY, 58);
+        extraTag = { text: 'AOE STUN!', color: '#facc15' };
+      }
+      break;
+
+    case 'cat_persian':
+      if (target.isBoss) dmg *= 1.30;
+      break;
+
+    case 'cat_sphynx_shaman':
+      _forEnemiesInRadius(hitX, hitY, 64, enemies, track, (e) => {
+        e.applyArmorShred(20, 4.0);
+        e.applySandDot(unit.damage * 0.35, 2.5);
+      });
+      if (effects) effects.spawnUnitQuake(hitX, hitY, 64);
+      break;
+
+    case 'cat_rusblue_ice':
+      _forEnemiesInRadius(hitX, hitY, 62, enemies, track, (e) => {
+        e.applySlow(0.35, 2.8, { addChillStack: true, freezeAt: 4 });
+      });
+      break;
+
+    case 'cat_mainecoon_base':
+      target.applyKnockback(30);
+      if (Math.random() < 0.15) target.applyStun(1.0);
+      break;
+
+    case 'cat_savannah_base':
+      target.applyBleed(1, 4.0);
+      break;
+
+    case 'cat_mainecoon_cannon':
+      if (effects) effects.spawnExplosion(hitX, hitY, 92);
+      _forEnemiesInRadius(hitX, hitY, 92, enemies, track, (e) => {
+        e.applyStun(1.5);
+        e.applyKnockback(68);
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.7);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+      });
+      break;
+
+    case 'cat_savannah_aztec':
+      // 관통 황금 투창은 발사 단계에서 경로 타격 + 여기선 추가 출혈
+      target.applyBleed(1, 4.0);
+      break;
+
+    case 'cat_rusblue_empress':
+      _forEnemiesInRadius(hitX, hitY, 85, enemies, track, (e) => {
+        e.applySlow(0.35, 3.0);
+      });
+      break;
+
+    case 'cat_tuxedo_007':
+      if (unit.hitCounter % 4 === 0 && target.isBoss) {
+        dmg += target.maxHp * 0.15;
+        extraTag = { text: '007 SNIPE!', color: '#38bdf8' };
+      }
+      if (!target.isBoss && target.hp / target.maxHp <= 0.20) {
+        executeKill = true;
+        extraTag = { text: '즉사!', color: '#f43f5e' };
+      }
+      break;
+
+    case 'cat_persian_sultan':
+      // 보유 골드 100G당 최종 피해 +4%
+      dmg *= 1 + Math.floor((gameGold || 0) / 100) * 0.04;
+      break;
+
+    case 'cat_sphynx_pharaoh':
+      target.applyArmorShred(45, 5.0);
+      _chainLightning(hitX, hitY, target, 5, dmg * 0.65, enemies, track, effects, (e) => {
+        e.applyArmorShred(45, 5.0);
+        const k = e.takeDamage(dmg * 0.65);
+        if (k && onEnemyKilled) onEnemyKilled(e, unit);
+      });
+      break;
+
+    // ===== 🐶 개야치 파 (20종) =====
+    case 'dog_sigor':
+      critChance += 0.15;
+      break;
+
+    case 'dog_bulldog':
+      _forEnemiesInRadius(hitX, hitY, 44, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+      });
+      break;
+
+    case 'dog_dachshund':
+      if (unit.hitCounter % 3 === 0) {
+        ignoreArmorRatio = 1.0;
+        extraTag = { text: 'TRUE', color: '#38bdf8' };
+      }
+      break;
+
+    case 'dog_corgi':
+      unit.tempSpeedTimer = 2.0;
+      unit.tempSpeedBonus = Math.max(unit.tempSpeedBonus || 0, 0.10);
+      break;
+
+    case 'dog_sigor_gun':
+      _ricochetHits(hitX, hitY, target, 2, dmg * 0.72, '#fde047', enemies, track, effects, onEnemyKilled, unit);
+      break;
+
+    case 'dog_corgi_baker':
+      if (unit.hitCounter % 10 === 0 && onAdjCritPulse) {
+        onAdjCritPulse(unit, 0.15, 4.0);
+      }
+      break;
+
+    case 'dog_bulldog_boxer':
+      if (Math.random() < 0.15) {
+        target.applyStun(1.0);
+        extraTag = { text: 'STUN', color: '#fde047' };
+      }
+      break;
+
+    case 'dog_baby_husky':
+      target.applySlow(0.25, 2.5);
+      break;
+
+    case 'dog_shiba':
+      target.applyArmorShred(8, 4.0);
+      break;
+
+    case 'dog_poodle':
+      if (onAllySpeedPulse) onAllySpeedPulse(unit, 0.12, 2.0);
+      break;
+
+    case 'dog_bulldog_champ':
+      _forEnemiesInRadius(hitX, hitY, 64, enemies, track, (e) => {
+        e.applyStun(1.3);
+        e.applyKnockback(38);
+      });
+      if (effects) effects.spawnUnitQuake(hitX, hitY, 64);
+      break;
+
+    case 'dog_baekgu':
+      ignoreArmorRatio = 1.0;
+      break;
+
+    case 'dog_husky_base':
+      if (target.isSlowed) dmg *= 1.40;
+      if (Math.random() < 0.20) {
+        target.applyFreeze(1.5);
+        extraTag = { text: 'FREEZE!', color: '#7dd3fc' };
+      }
+      break;
+
+    case 'dog_collie_lab':
+      _forEnemiesInRadius(hitX, hitY, 64, enemies, track, (e) => {
+        e.applyArmorShred(22, 4.0);
+        e.applySlow(0.15, 3.0);
+      });
+      if (effects) effects.spawnUnitQuake(hitX, hitY, 64);
+      break;
+
+    case 'dog_doberman_base':
+      // 닥스훈트 로켓 착탄 시 소형 폭발(AoE) + 미세 넉백
+      _forEnemiesInRadius(hitX, hitY, 56, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.55);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+        e.applyKnockback(22);
+      });
+      break;
+
+    case 'dog_doberman_yakuza':
+      // 3점사는 발사 단계에서 처리, 처치 10마리당 공속 +1%는 Unit.currentFireInterval에서 반영
+      break;
+
+    case 'dog_husky_viking':
+      _forEnemiesInRadius(hitX, hitY, 82, enemies, track, (e) => {
+        if (e.isFrozen) {
+          const k = e.takeDamage(dmg * 0.85);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+        e.applyFreeze(1.5);
+      });
+      if (effects) effects.spawnUnitQuake(hitX, hitY, 82);
+      break;
+
+    case 'dog_collie_mecha':
+      ignoreArmorRatio = 0.5;
+      if (effects) effects.spawnExplosion(hitX, hitY, 72);
+      _forEnemiesInRadius(hitX, hitY, 72, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.65, { ignoreArmorRatio: 0.5 });
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+      });
+      break;
+
+    case 'dog_baekgu_general':
+      ignoreArmorRatio = 1.0;
+      if (target.isBoss) {
+        dmg += target.maxHp * 0.12;
+        extraTag = { text: '대장군 일섬!', color: '#fde047' };
+      }
+      break;
+
+    case 'dog_sigor_sheriff':
+      if (target.isBoss) {
+        target.applyWanted(50);
+        extraTag = { text: 'WANTED!', color: '#facc15' };
+      }
+      _ricochetHits(hitX, hitY, target, 6, dmg * 0.55, '#fb923c', enemies, track, effects, onEnemyKilled, unit);
+      break;
+  }
+
+  if (critChance > 0 && Math.random() < critChance) {
+    dmg *= critMult;
+    isCrit = true;
+  }
+
+  return { damage: dmg, ignoreArmorRatio, isCrit, executeKill, extraTag };
+}
+
+/**
+ * 주기적 발동형 고유 스킬 (예: 설원의 냉기 여제 3초마다 광역 빙결)
+ */
+export function updatePeriodicUnitSkill(unit, slot, dt, { enemies, track, effects }) {
+  if (unit.defId === 'cat_rusblue_empress') {
+    unit.empressFreezeTimer = (unit.empressFreezeTimer ?? 3.0) - dt;
+    if (unit.empressFreezeTimer <= 0) {
+      unit.empressFreezeTimer = 3.0;
+      const r = track.getDefaultUnitRange() * 1.15;
+      if (effects) effects.spawnUnitQuake(slot.cx, slot.cy, r);
+      _forEnemiesInRadius(slot.cx, slot.cy, r, enemies, track, (e) => {
+        e.applySlow(0.35, 3.0);
+        e.applyFreeze(1.5);
+      });
+    }
+  }
+}
+
+/**
+ * 관통 선형 공격 유닛 (아즈텍 투창, 백구 조선 대장군 검기, 보더콜리 메카 레이저)
+ */
+export function firePiercingSkillBeam({
+  unit,
+  originX,
+  originY,
+  angle,
+  length,
+  color,
+  width,
+  ignoreArmorRatio,
+  enemies,
+  track,
+  effects,
+  onEnemyKilled,
+}) {
+  const endX = originX + Math.cos(angle) * length;
+  const endY = originY + Math.sin(angle) * length;
+  if (effects) {
+    effects.beams.push({ x1: originX, y1: originY, x2: endX, y2: endY, color, width, life: 0.22, maxLife: 0.22 });
+  }
+
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.isDead) continue;
+    const pt = track.getPointAtDistance(e.distance);
+    const dSq = pointToSegmentDistSq(pt.x, pt.y, originX, originY, endX, endY);
+    const th = e.radius + width * 0.65;
+    if (dSq <= th * th) {
+      let dmg = unit.damage;
+      if (unit.defId === 'dog_baekgu_general' && e.isBoss) {
+        dmg += e.maxHp * 0.12;
+      } else if (unit.defId === 'cat_savannah_aztec' && unit.killCount > 0) {
+        dmg *= 1 + Math.floor(unit.killCount / 10) * 0.01;
+      }
+      const killed = e.takeDamage(dmg, { ignoreArmorRatio });
+      if (killed && onEnemyKilled) onEnemyKilled(e, unit);
+    }
+  }
+}
+
+function _forEnemiesInRadius(cx, cy, radius, enemies, track, fn) {
+  const rSq = radius * radius;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.isDead) continue;
+    const pt = track.getPointAtDistance(e.distance);
+    const dx = pt.x - cx;
+    const dy = pt.y - cy;
+    if (dx * dx + dy * dy <= rSq) fn(e, pt);
+  }
+}
+
+function _chainLightning(startX, startY, firstTarget, maxBounces, dmg, enemies, track, effects, onBounce) {
+  const visited = new Set([firstTarget]);
+  let currX = startX;
+  let currY = startY;
+
+  for (let b = 0; b < maxBounces; b++) {
+    let nearest = null;
+    let bestSq = 135 * 135;
+    let bestPt = null;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.isDead || visited.has(e)) continue;
+      const pt = track.getPointAtDistance(e.distance);
+      const dSq = (pt.x - currX) ** 2 + (pt.y - currY) ** 2;
+      if (dSq < bestSq) {
+        bestSq = dSq;
+        nearest = e;
+        bestPt = pt;
+      }
+    }
+    if (!nearest) break;
+    visited.add(nearest);
+    if (effects) {
+      effects.beams.push({
+        x1: currX,
+        y1: currY,
+        x2: bestPt.x,
+        y2: bestPt.y,
+        color: '#facc15',
+        width: 4,
+        life: 0.16,
+        maxLife: 0.16,
+      });
+    }
+    onBounce(nearest, bestPt);
+    currX = bestPt.x;
+    currY = bestPt.y;
+  }
+}
+
+function _ricochetHits(startX, startY, firstTarget, maxBounces, dmg, color, enemies, track, effects, onEnemyKilled, unit) {
+  _chainLightning(startX, startY, firstTarget, maxBounces, dmg, enemies, track, effects, (e) => {
+    const killed = e.takeDamage(dmg);
+    if (killed && onEnemyKilled) onEnemyKilled(e, unit);
+  });
+}
