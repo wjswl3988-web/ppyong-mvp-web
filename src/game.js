@@ -7,7 +7,14 @@ import { EffectsManager } from './effects.js';
 import { HeroDuo } from './heroes.js';
 import { Renderer } from './renderer.js';
 import { AUGMENT_MAP, rollRandomAugments } from './augments.js';
-import { GRADES, UNIT_MAP, RECIPES, preloadAllUnitSprites } from './roster.js';
+import {
+  GRADES,
+  UNIT_MAP,
+  RECIPES,
+  getUnitsByFaction,
+  getRecipesByFaction,
+  preloadAllUnitSprites,
+} from './roster.js';
 import { preloadFiveStepAssets } from './animator.js';
 
 /**
@@ -44,8 +51,9 @@ export class Game {
     this.heroDuo = new HeroDuo();
     this.renderer = new Renderer(canvas);
 
-    // 'running' | 'paused' | 'augment_pick' | 'augment_equip' | 'gameover'
-    this.state = 'running';
+    // 'faction_select' | 'running' | 'paused' | 'augment_pick' | 'augment_equip' | 'gameover'
+    this.state = 'faction_select';
+    this.faction = 'dog'; // 'cat' (냥아치 파) | 'dog' (개야치 파)
     this.gold = this.INITIAL_GOLD;
     this.wave = 1;
     this.waveTimer = this.WAVE_DURATION;
@@ -62,6 +70,7 @@ export class Game {
     this.hoveredSlotId = null;
     this.selectedSlotId = null;
     this.codexOpen = false;
+    this.spawnerOpen = false;
     this._legendTestToggle = 0;
 
     // 드래그 합치기 / 자리 맞교환 상태
@@ -112,6 +121,63 @@ export class Game {
     }
   };
 
+  _selectFaction(faction, { resetBoard = false } = {}) {
+    this.faction = faction;
+    if (resetBoard) {
+      this._resetMatchState();
+    }
+    if (this.state === 'faction_select') {
+      this.state = 'running';
+      this._lastTimestamp = performance.now();
+    }
+    const label = faction === 'cat' ? '🐱 냥아치 파 (고양이 전용 풀)' : '🐶 개야치 파 (강아지 전용 풀)';
+    this._showBossBanner(`${label} 선택!`, 'down', 1.8);
+    this._renderUnitSpawnerMenu();
+    this._refreshRecipesUI(true);
+    this._syncHud();
+    this._renderFrame();
+  }
+
+  _spawnSpecificUnit(defId) {
+    if (this.state !== 'running' && this.state !== 'paused') return;
+    const res = this.unitManager.addOrStackUnit(defId, this.track, { count: 1 });
+    if (!res) {
+      this.effects.spawnFloatingText(this.track.cx, this.track.cy, '빈 슬롯이 없습니다!', '#f87171', 14);
+      return;
+    }
+    const g = GRADES[res.unit.grade];
+    this.effects.spawnFloatingText(res.slot.cx, res.slot.cy - 18, `${res.unit.name} 소환!`, g.color, 12);
+    this.selectedSlotId = res.slot.id;
+    this._refreshRecipesUI(true);
+    this._syncHud();
+    this._renderFrame();
+  }
+
+  _renderUnitSpawnerMenu() {
+    if (!this.ui.spawnerList) return;
+    const units = getUnitsByFaction(this.faction);
+    this.ui.spawnerList.innerHTML = '';
+    this.ui.spawnerTitle.textContent =
+      this.faction === 'cat' ? '🐱 냥아치 지정 소환' : '🐶 개야치 지정 소환';
+
+    for (const u of units) {
+      const g = GRADES[u.grade];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'spawner-item';
+      btn.style.setProperty('--grade-color', g.color);
+      btn.innerHTML = `
+        <img src="${u.spritePath}" alt="${u.name}" onerror="this.style.display='none'" />
+        <span class="spawner-grade" style="background:${g.color}">${g.label}</span>
+        <span class="spawner-name">${u.name}</span>
+      `;
+      btn.addEventListener('click', () => {
+        this._spawnSpecificUnit(u.id);
+      });
+      this.ui.spawnerList.appendChild(btn);
+    }
+  }
+
   _summonUnit(preferredSlot = null) {
     if (this.state !== 'running' && this.state !== 'paused') return;
     if (this.gold < this.SUMMON_COST) {
@@ -121,9 +187,9 @@ export class Game {
       return;
     }
 
-    const res = this.unitManager.summonRandom(this.track, preferredSlot);
+    const res = this.unitManager.summonRandom(this.track, preferredSlot, this.faction);
     if (!res) {
-      this.effects.spawnFloatingText(this.track.cx, this.track.cy, '18칸이 가득 찼습니다!', '#f87171', 14);
+      this.effects.spawnFloatingText(this.track.cx, this.track.cy, '18칸이 가득 찼습니다! 유닛을 판매하세요', '#f87171', 13);
       this._renderFrame();
       return;
     }
@@ -144,7 +210,7 @@ export class Game {
     const slot = this.track.getSlotById(this.selectedSlotId);
     if (!slot || !slot.unit || !slot.unit.canRandomSynthesize) return;
 
-    const res = this.unitManager.synthesizeSlot(slot, this.track);
+    const res = this.unitManager.synthesizeSlot(slot, this.track, this.faction);
     if (!res) return;
 
     const g = GRADES[res.unit.grade];
@@ -194,9 +260,8 @@ export class Game {
    */
   _spawnLegendaryTestMaterials() {
     if (this.state !== 'running' && this.state !== 'paused') return;
-    const targetRecipeId = this._legendTestToggle % 2 === 0 ? 'cat_mainecoon_cannon' : 'dog_doberman_yakuza';
-    this._legendTestToggle += 1;
-
+    // 현재 진영에 맞는 전설 재료 즉시 소환
+    const targetRecipeId = this.faction === 'cat' ? 'cat_mainecoon_cannon' : 'dog_doberman_yakuza';
     const recipe = RECIPES.find((r) => r.resultId === targetRecipeId);
     if (!recipe) return;
 
@@ -294,12 +359,12 @@ export class Game {
    */
   _refreshRecipesUI(force = false) {
     const inv = this.unitManager.getInventoryCounts();
-    const sig = JSON.stringify(inv) + `|${this.codexOpen}`;
+    const sig = JSON.stringify(inv) + `|${this.codexOpen}|${this.faction}`;
     if (!force && sig === this._lastCraftSignature) return;
     this._lastCraftSignature = sig;
 
-    // 1. 상단/하단 [조합 가능!] 퀵 버튼 바
-    const craftable = this.unitManager.getCraftableRecipes();
+    // 1. 현재 진영의 [조합 가능!] 퀵 버튼 바
+    const craftable = this.unitManager.getCraftableRecipes(this.faction);
     this.ui.craftReadyBar.innerHTML = '';
     this.ui.craftReadyBar.classList.toggle('hidden', craftable.length === 0);
 
@@ -318,15 +383,21 @@ export class Game {
       this.ui.craftReadyBar.appendChild(btn);
     }
 
-    // 2. [조합 도감] 패널이 열려 있으면 실시간 보유 수량 갱신
+    // 2. [조합 도감] 패널이 열려 있으면 현재 진영 레시피만 실시간 갱신
     if (this.codexOpen) {
       this._renderCodexPanel(inv);
     }
   }
 
   _renderCodexPanel(inv) {
+    const factionRecipes = getRecipesByFaction(this.faction);
+    this.ui.codexTitle.textContent =
+      this.faction === 'cat'
+        ? `🐱 냥아치 확정 조합 도감 (${factionRecipes.length}종)`
+        : `🐶 개야치 확정 조합 도감 (${factionRecipes.length}종)`;
+
     this.ui.codexList.innerHTML = '';
-    for (const r of RECIPES) {
+    for (const r of factionRecipes) {
       const resDef = UNIT_MAP[r.resultId];
       const g = GRADES[resDef.grade];
       const canCraft = this.unitManager.canCraftRecipe(r, inv);
@@ -409,6 +480,38 @@ export class Game {
   }
 
   _bindEvents() {
+    // 시작 진영 선택 모달 버튼
+    this.ui.btnPickCat.addEventListener('click', () => this._selectFaction('cat', { resetBoard: true }));
+    this.ui.btnPickDog.addEventListener('click', () => this._selectFaction('dog', { resetBoard: true }));
+
+    // 상단 HUD 진영 즉시 전환 버튼
+    this.ui.btnHudCat.addEventListener('click', () => {
+      if (this.faction !== 'cat' || this.state === 'faction_select') {
+        this._selectFaction('cat');
+      }
+    });
+    this.ui.btnHudDog.addEventListener('click', () => {
+      if (this.faction !== 'dog' || this.state === 'faction_select') {
+        this._selectFaction('dog');
+      }
+    });
+
+    // 디버그: [도베르만 소환] 단축 버튼 & [유닛 지정 소환] 메뉴 토글
+    this.ui.btnSpawnDoberman.addEventListener('click', () => {
+      this._spawnSpecificUnit('dog_doberman_base');
+    });
+    this.ui.btnToggleSpawner.addEventListener('click', () => {
+      this.spawnerOpen = !this.spawnerOpen;
+      this.ui.spawnerPopover.classList.toggle('hidden', !this.spawnerOpen);
+      this.ui.btnToggleSpawner.classList.toggle('active', this.spawnerOpen);
+      if (this.spawnerOpen) this._renderUnitSpawnerMenu();
+    });
+    this.ui.btnCloseSpawner.addEventListener('click', () => {
+      this.spawnerOpen = false;
+      this.ui.spawnerPopover.classList.add('hidden');
+      this.ui.btnToggleSpawner.classList.remove('active');
+    });
+
     // 하단 중앙 [유닛 소환 (50 G)] 버튼
     this.ui.btnSummon.addEventListener('click', () => this._summonUnit(null));
 
@@ -589,7 +692,13 @@ export class Game {
   }
 
   start() {
-    this.restart();
+    this._resetMatchState();
+    this.state = 'faction_select';
+    this._renderUnitSpawnerMenu();
+    this._refreshRecipesUI(true);
+    this._syncHud();
+    this._renderFrame();
+
     this._lastTimestamp = performance.now();
     const tick = (now) => {
       const dt = Math.min((now - this._lastTimestamp) / 1000, 0.1);
@@ -641,7 +750,7 @@ export class Game {
     this._rafId = requestAnimationFrame(tick);
   }
 
-  restart() {
+  _resetMatchState() {
     this.enemyManager.reset();
     this.unitManager.reset(this.track);
     this.projectileManager.reset();
@@ -660,10 +769,14 @@ export class Game {
     this.pendingAugmentId = null;
     this.hoveredSlotId = null;
     this.selectedSlotId = null;
-    this.state = 'running';
     this._lastTimestamp = performance.now();
 
     this.enemyManager.spawnOne(this.track, 0);
+  }
+
+  restart() {
+    this._resetMatchState();
+    this.state = 'faction_select';
     this._refreshRecipesUI(true);
     this._syncHud();
     this._renderFrame();
@@ -685,11 +798,16 @@ export class Game {
     if (count >= 45) this.ui.enemyCountCard.classList.add('danger');
     else if (count >= 35) this.ui.enemyCountCard.classList.add('warn');
 
+    const isFactionSelect = this.state === 'faction_select';
     const isPaused = this.state === 'paused';
     const isGameOver = this.state === 'gameover';
     const isAugPick = this.state === 'augment_pick';
     const isAugEquip = this.state === 'augment_equip';
     const isRunning = this.state === 'running';
+
+    this.ui.factionOverlay.classList.toggle('hidden', !isFactionSelect);
+    this.ui.btnHudCat.classList.toggle('active', this.faction === 'cat');
+    this.ui.btnHudDog.classList.toggle('active', this.faction === 'dog');
 
     this.ui.pausedBadge.classList.toggle('hidden', !isPaused);
     this.ui.augmentOverlay.classList.toggle('hidden', !isAugPick);
@@ -741,9 +859,11 @@ export class Game {
     this.ui.btnTogglePause.disabled = !isRunning && !isPaused;
     this.ui.btnSpawn10.disabled = !isRunning && !isPaused;
     this.ui.btnSkipWave.disabled = !isRunning;
-    this.ui.btnAddGold.disabled = isGameOver;
+    this.ui.btnAddGold.disabled = isGameOver || isFactionSelect;
+    this.ui.btnSpawnDoberman.disabled = !isRunning && !isPaused;
+    this.ui.btnToggleSpawner.disabled = !isRunning && !isPaused;
     this.ui.btnLegendMaterials.disabled = !isRunning && !isPaused;
-    this.ui.btnGotoBoss.disabled = isGameOver;
+    this.ui.btnGotoBoss.disabled = isGameOver || isFactionSelect;
 
     this.ui.gameoverOverlay.classList.toggle('hidden', !isGameOver);
     if (isGameOver) {

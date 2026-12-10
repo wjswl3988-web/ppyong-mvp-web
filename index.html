@@ -3,13 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>냥아치 &amp; 개야치 · 5등급 3중첩 &amp; 확정 조합 프로토타입</title>
-  <link rel="stylesheet" href="./style.css?v=stage4c" />
+  <title>냥아치 vs 개야치 · 진영 분리 &amp; 닥스훈트 로켓 프로토타입</title>
+  <link rel="stylesheet" href="./style.css?v=stage4d" />
 </head>
 <body>
   <div class="app-shell">
     <!-- 상단 HUD -->
     <header class="top-hud">
+      <!-- 진영 즉시 전환 스위치 -->
+      <div class="faction-switch" title="클릭해 진영 소환·합성 풀 즉시 전환">
+        <button type="button" class="faction-pill cat" id="btn-hud-cat">🐱 냥아치 파</button>
+        <button type="button" class="faction-pill dog active" id="btn-hud-dog">🐶 개야치 파</button>
+      </div>
+
       <div class="hud-card" id="enemy-count-card">
         <span class="hud-label">현재 적 수</span>
         <span class="hud-value" id="enemy-count-value">0 / 50</span>
@@ -32,19 +38,28 @@
       <!-- 일시정지 배지 -->
       <div class="paused-badge hidden" id="paused-badge">PAUSED</div>
 
-      <!-- 보스 / 조합 완성 배너 -->
+      <!-- 보스 / 조합 완성 / 진영 전환 배너 -->
       <div class="boss-banner hidden" id="boss-banner"></div>
 
       <!-- [조합 가능!] 확정 조합 퀵 바 -->
       <div class="craft-ready-bar hidden" id="craft-ready-bar"></div>
 
-      <!-- 조합 도감 슬라이드 패널 -->
+      <!-- 조합 도감 슬라이드 패널 (현재 진영만 표시) -->
       <aside class="codex-drawer hidden" id="codex-drawer">
         <div class="codex-header">
-          <h3>확정 조합 도감 (13종)</h3>
+          <h3 id="codex-title">확정 조합 도감</h3>
           <button type="button" class="codex-close-btn" id="btn-close-codex">✕</button>
         </div>
         <div class="codex-list" id="codex-list"></div>
+      </aside>
+
+      <!-- 디버그 [유닛 지정 소환] 팝오버 -->
+      <aside class="spawner-popover hidden" id="spawner-popover">
+        <div class="codex-header">
+          <h3 id="spawner-title">유닛 지정 소환</h3>
+          <button type="button" class="codex-close-btn" id="btn-close-spawner">✕</button>
+        </div>
+        <div class="spawner-grid" id="spawner-list"></div>
       </aside>
 
       <!-- 선택된 유닛 정보 + [3합성] + [판매] 바 -->
@@ -73,11 +88,33 @@
       <!-- 디버그 테스트 버튼 (우측 하단) -->
       <div class="debug-panel">
         <button type="button" class="debug-btn gold-debug" id="btn-add-gold">+500 G</button>
-        <button type="button" class="debug-btn legend-debug" id="btn-legend-materials">전설 재료 테스트 소환</button>
-        <button type="button" class="debug-btn boss-debug" id="btn-goto-boss">WAVE 5 보스 바로가기</button>
+        <button type="button" class="debug-btn doberman-debug" id="btn-spawn-doberman">도베르만 소환</button>
+        <button type="button" class="debug-btn spawner-debug" id="btn-toggle-spawner">유닛 지정 소환</button>
+        <button type="button" class="debug-btn legend-debug" id="btn-legend-materials">전설 재료 소환</button>
+        <button type="button" class="debug-btn boss-debug" id="btn-goto-boss">WAVE 5 보스</button>
         <button type="button" class="debug-btn wave-debug" id="btn-skip-wave">웨이브 완료</button>
-        <button type="button" class="debug-btn accent" id="btn-spawn-10">+10마리 소환</button>
+        <button type="button" class="debug-btn accent" id="btn-spawn-10">+10마리</button>
         <button type="button" class="debug-btn" id="btn-toggle-pause">일시정지</button>
+      </div>
+
+      <!-- 시작 시 진영 선택 모달 -->
+      <div class="faction-overlay" id="faction-overlay">
+        <div class="faction-modal">
+          <h1 class="faction-title">진영을 선택하세요</h1>
+          <p class="faction-sub">선택한 진영의 유닛과 확정 조합식만 등장합니다. (상단 HUD에서 언제든 전환 가능)</p>
+          <div class="faction-cards">
+            <button type="button" class="faction-card cat" id="btn-pick-cat">
+              <div class="faction-emoji">🐱</div>
+              <div class="faction-name">냥아치 파</div>
+              <div class="faction-desc">고양이 전용 풀 · 일반 4 / 희귀 6 / 영웅 6 / 전설 2 / 신화 3</div>
+            </button>
+            <button type="button" class="faction-card dog" id="btn-pick-dog">
+              <div class="faction-emoji">🐶</div>
+              <div class="faction-name">개야치 파</div>
+              <div class="faction-desc">강아지 전용 풀 · 일반 4 / 희귀 6 / 영웅 5 / 전설 2 / 신화 3</div>
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- 웨이브 클리어 & 3택 1 증강 선택 모달 -->
@@ -118,6 +155,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=stage4c"></script>
+  <script type="module" src="./src/main.js?v=stage4d"></script>
 </body>
 </html>

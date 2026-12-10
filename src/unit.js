@@ -233,17 +233,22 @@ export class Unit {
       return;
     }
 
-    // 2. 투사체 발사 (도베르만은 닥스훈트 로켓 스프라이트 발사!)
-    const speed = this.isDoberman ? 520 : (overdrive ? 700 : 580);
+    // 2. 투사체 발사 (도베르만은 바주카포 총구에서 닥스훈트 로켓 발사!)
+    const speed = this.isDoberman ? 490 : (overdrive ? 700 : 580);
     const isHighTier = this.grade === 'legendary' || this.grade === 'mythic';
-    const radius = this.isDoberman ? 11 : (isHighTier ? 7.5 : (overdrive ? 6.5 : 5));
+    const radius = this.isDoberman ? 12 : (isHighTier ? 7.5 : (overdrive ? 6.5 : 5));
     const midIdx = Math.floor(angles.length / 2);
+
+    // 도베르만 바주카포 총구 위치 오프셋
+    const facingRight = Math.cos(aimAngle) > 0.1;
+    const muzzleX = this.isDoberman ? originX + (facingRight ? 20 : -20) : originX;
+    const muzzleY = this.isDoberman ? originY - 4 : originY;
 
     angles.forEach((ang, idx) => {
       const isCenter = idx === midIdx;
       projectileManager.spawn({
-        x: originX,
-        y: originY,
+        x: muzzleX,
+        y: muzzleY,
         target: isCenter ? target : null,
         vx: isCenter ? 0 : Math.cos(ang) * speed,
         vy: isCenter ? 0 : Math.sin(ang) * speed,
@@ -429,8 +434,8 @@ export class UnitManager {
     return lastAffectedSlot ? { slot: lastAffectedSlot, unit: lastAffectedSlot.unit, placed: count - remaining } : null;
   }
 
-  summonRandom(track, preferredSlot = null) {
-    const def = rollSummonUnitDef();
+  summonRandom(track, preferredSlot = null, faction = 'dog') {
+    const def = rollSummonUnitDef(faction);
     const hasEmpty = track.slots.some((s) => !s.unit);
     const canAutoStack =
       def.maxStack > 1 &&
@@ -471,14 +476,14 @@ export class UnitManager {
     return { action: dst ? 'swap' : 'move', targetSlot: toSlot };
   }
 
-  synthesizeSlot(slot, track) {
+  synthesizeSlot(slot, track, faction = null) {
     if (!slot || !slot.unit || !slot.unit.canRandomSynthesize) return null;
     const oldUnit = slot.unit;
     const nextGrade = GRADES[oldUnit.grade].nextGrade;
     if (!nextGrade) return null;
 
     const inherited = [...oldUnit.augments];
-    const nextDef = pickRandomUnitByGrade(nextGrade);
+    const nextDef = pickRandomUnitByGrade(nextGrade, faction || oldUnit.side);
 
     slot.unit = null;
     this.units = this.units.filter((u) => u !== oldUnit);
@@ -503,9 +508,12 @@ export class UnitManager {
     return recipe.ingredients.every((ing) => (inv[ing.id] || 0) >= ing.count);
   }
 
-  getCraftableRecipes() {
+  getCraftableRecipes(faction = null) {
     const inv = this.getInventoryCounts();
-    return RECIPES.filter((r) => this.canCraftRecipe(r, inv));
+    return RECIPES.filter((r) => {
+      if (faction && UNIT_MAP[r.resultId]?.side !== faction) return false;
+      return this.canCraftRecipe(r, inv);
+    });
   }
 
   craftRecipe(recipe, track) {

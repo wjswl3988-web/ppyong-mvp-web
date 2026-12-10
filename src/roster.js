@@ -253,19 +253,28 @@ export const RECIPES = [
   },
 ];
 
-export function pickRandomUnitByGrade(grade) {
-  const pool = UNITS_BY_GRADE[grade] || UNITS_BY_GRADE.common;
+export function pickRandomUnitByGrade(grade, faction = null) {
+  let pool = UNITS_BY_GRADE[grade] || UNITS_BY_GRADE.common;
+  if (faction) {
+    const filtered = pool.filter((u) => u.side === faction);
+    if (filtered.length > 0) pool = filtered;
+  }
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 /**
- * 50 G 기본 소환 확률: 일반 72% / 희귀 23% / 영웅 5%
+ * 50 G 기본 소환: 선택한 진영(cat/dog)의 일반 4종에서만 소환 (진영 완전 분리)
  */
-export function rollSummonUnitDef() {
-  const r = Math.random();
-  if (r < 0.72) return pickRandomUnitByGrade('common');
-  if (r < 0.95) return pickRandomUnitByGrade('rare');
-  return pickRandomUnitByGrade('epic');
+export function rollSummonUnitDef(faction = 'dog') {
+  return pickRandomUnitByGrade('common', faction);
+}
+
+export function getUnitsByFaction(faction) {
+  return UNIT_ROSTER.filter((u) => u.side === faction);
+}
+
+export function getRecipesByFaction(faction) {
+  return RECIPES.filter((r) => UNIT_MAP[r.resultId]?.side === faction);
 }
 
 /**

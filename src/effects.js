@@ -164,6 +164,38 @@ export class EffectsManager {
     });
   }
 
+  /**
+   * 닥스훈트 로켓 꽁무니 불꽃·연기 파티클
+   */
+  spawnRocketTrail(x, y, angle) {
+    const backX = -Math.cos(angle);
+    const backY = -Math.sin(angle);
+
+    // 불꽃
+    this.particles.push({
+      x: x + backX * 14 + (Math.random() - 0.5) * 3,
+      y: y + backY * 14 + (Math.random() - 0.5) * 3,
+      vx: backX * (55 + Math.random() * 45) + (Math.random() - 0.5) * 24,
+      vy: backY * (55 + Math.random() * 45) + (Math.random() - 0.5) * 24,
+      size: 3.4 + Math.random() * 1.8,
+      color: Math.random() < 0.55 ? '#fb923c' : '#fde047',
+      life: 0.16,
+      maxLife: 0.16,
+    });
+
+    // 연기
+    this.particles.push({
+      x: x + backX * 18 + (Math.random() - 0.5) * 4,
+      y: y + backY * 18 + (Math.random() - 0.5) * 4,
+      vx: backX * (25 + Math.random() * 20) + (Math.random() - 0.5) * 18,
+      vy: backY * (25 + Math.random() * 20) - 10 + (Math.random() - 0.5) * 18,
+      size: 4.2 + Math.random() * 2.2,
+      color: '#cbd5e1',
+      life: 0.24,
+      maxLife: 0.24,
+    });
+  }
+
   spawnOverdriveSpark(x, y) {
     for (let i = 0; i < 4; i++) {
       const angle = Math.random() * Math.PI * 2;

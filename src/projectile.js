@@ -36,6 +36,7 @@ export class Projectile {
     this.hasExecute = hasExecute;
     this.rocketType = rocketType; // 'dachshund' 등 전용 투사체 스프라이트
     this.angle = Math.atan2(vy, vx);
+    this.trailTimer = 0;
     this.alive = true;
 
     this.lastTargetX = x;
@@ -59,6 +60,16 @@ export class Projectile {
 
     if (killed && onEnemyKilled) {
       onEnemyKilled(enemy);
+    }
+
+    // 닥스훈트 로켓 명중 시 소형 폭발 충격파 + 미세 넉백
+    if (this.rocketType === 'dachshund') {
+      if (!killed) {
+        enemy.applyKnockback(22, { isPerfectHammer: false });
+      }
+      if (effects && !this.hasExplosive) {
+        effects.spawnExplosion(hitX, hitY, 48);
+      }
     }
 
     // [광역 폭발탄]: 주변 반경 내 모든 적에게 스플래시 데미지 + 붉은 폭발 이펙트
@@ -152,6 +163,15 @@ export class Projectile {
     this.angle = Math.atan2(dy, dx);
     this.x += (dx / dist) * step;
     this.y += (dy / dist) * step;
+
+    // 닥스훈트 로켓 비행 중 꽁무니 불꽃·연기 파티클
+    if (this.rocketType === 'dachshund' && effects) {
+      this.trailTimer -= dt;
+      if (this.trailTimer <= 0) {
+        this.trailTimer = 0.022;
+        effects.spawnRocketTrail(this.x, this.y, this.angle);
+      }
+    }
   }
 }
 
