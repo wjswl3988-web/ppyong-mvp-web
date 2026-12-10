@@ -1,13 +1,12 @@
+import { GRADES, UNIT_MAP, RECIPES, pickRandomUnitByGrade, rollSummonUnitDef } from './roster.js';
+
 /**
- * Unit & UnitManager — 딜러(파란 사각형, 70%) & 버프 서포터(초록 원형, 30%) + 상하좌우 인접 버프 시너지 모듈
- *
- * Stage 3 규칙:
- * - 소환 시 70% 공격 유닛(dealer) / 30% 버프 서포터(buffer)
- * - 버프 서포터는 직접 공격하지 않고 상하좌우 인접 4칸 아군 유닛의 공격 속도 & 넉백 위력을 각각 +35%씩 중첩 증폭
- * - 유닛 클릭 후 판매 시 소환 비용의 50%(25 G) 환급
+ * Unit & UnitManager — 5등급 캐릭터, 1칸 최대 3마리 중첩(Stacking), 드래그 합치기/스왑,
+ * 랜덤 3합성, 확정 조합 레시피, 증강 승계, 골드 서포터(인접 공속 +25%/스택 & +15G/웨이브) 모듈
  */
 export const MAX_UNIT_AUGMENTS = 3;
-export const BUFFER_BONUS_PER_ADJACENT = 0.35;
+export const SUPPORTER_SPEED_PER_STACK = 0.25;
+export const SUPPORTER_GOLD_PER_STACK = 15;
 
 function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
   const vx = x2 - x1;
@@ -25,21 +24,28 @@ function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
 }
 
 export class Unit {
-  constructor(id, { slotId, role = 'dealer', fireInterval = 0.6, damage = 35 } = {}) {
+  constructor(id, { slotId, defId, stack = 1, augments = [] }) {
+    const def = UNIT_MAP[defId];
     this.id = id;
     this.slotId = slotId;
-    this.role = role; // 'dealer' | 'buffer'
-    this.fireInterval = fireInterval;
-    this.damage = damage;
+    this.defId = defId;
+    this.name = def.name;
+    this.grade = def.grade;
+    this.side = def.side;
+    this.maxStack = def.maxStack;
+    this.stack = Math.max(1, Math.min(def.maxStack, stack));
+    this.damage = def.damage;
+    this.fireInterval = def.fireInterval;
+    this.isGoldSupporter = def.isGoldSupporter;
 
     this.isOverdrive = false;
     this.overdriveSpeedMultiplier = 1.5;
 
-    // 인접 버프 서포터 개수 (상하좌우 4칸)
-    this.adjacentBufferCount = 0;
+    // 상하좌우 인접 골드 서포터(스코티시 낚시꾼 / 웰시코기 제빵사) 스택 합계
+    this.adjacentSupporterStacks = 0;
 
-    // 개별 장착 증강 ID 목록 (공격 유닛 전용, 최대 3개)
-    this.augments = [];
+    // 장착 증강 (최대 3개)
+    this.augments = augments.slice(0, MAX_UNIT_AUGMENTS);
 
     this.fireCooldown = 0;
     this.quakeCooldown = 4.0;
@@ -47,24 +53,32 @@ export class Unit {
     this.recoil = 0;
   }
 
-  get isBuffer() {
-    return this.role === 'buffer';
+  get gradeInfo() {
+    return GRADES[this.grade];
   }
 
-  get isDealer() {
-    return this.role === 'dealer';
+  get canStackMore() {
+    return this.stack < this.maxStack;
+  }
+
+  get canRandomSynthesize() {
+    return this.stack >= 3 && Boolean(GRADES[this.grade].nextGrade);
   }
 
   get canEquipAugment() {
-    return this.isDealer && this.augments.length < MAX_UNIT_AUGMENTS;
+    return this.augments.length < MAX_UNIT_AUGMENTS;
   }
 
   get isAce() {
-    return this.isDealer && this.augments.length >= MAX_UNIT_AUGMENTS;
+    return this.augments.length >= MAX_UNIT_AUGMENTS;
   }
 
-  get buffMultiplier() {
-    return 1 + this.adjacentBufferCount * BUFFER_BONUS_PER_ADJACENT;
+  get speedBuffMultiplier() {
+    return 1 + this.adjacentSupporterStacks * SUPPORTER_SPEED_PER_STACK;
+  }
+
+  get sellValue() {
+    return this.gradeInfo.sellPerUnit * this.stack;
   }
 
   countAugment(augId) {
@@ -85,12 +99,18 @@ export class Unit {
     return true;
   }
 
+  absorbAugments(otherAugments) {
+    for (const augId of otherAugments) {
+      if (this.augments.length >= MAX_UNIT_AUGMENTS) break;
+      this.augments.push(augId);
+    }
+  }
+
   get currentFireInterval() {
     const rapidStacks = this.countAugment('rapid');
     const rapidMult = Math.pow(2, rapidStacks);
     const odMult = this.isOverdrive ? this.overdriveSpeedMultiplier : 1;
-    const bufferSpeedMult = this.buffMultiplier; // 인접 버퍼당 공속 +35% 중첩
-    return Math.max(0.06, this.fireInterval / (rapidMult * odMult * bufferSpeedMult));
+    return Math.max(0.06, this.fireInterval / (rapidMult * odMult * this.speedBuffMultiplier));
   }
 
   findTarget(slot, range, enemies, track) {
@@ -122,6 +142,9 @@ export class Unit {
     return { amount: baseDamage, isExecute: false };
   }
 
+  /**
+   * 스택 수(x1~x3)만큼 투사체 수 증가 + 증강(3갈래/폭발/레이저/처형) 적용
+   */
   fireAt(slot, target, range, track, enemies, projectileManager, rhythm, effects, onEnemyKilled) {
     const targetPt = track.getPointAtDistance(target.distance);
     this.aimAngle = Math.atan2(targetPt.y - slot.cy, targetPt.x - slot.cx);
@@ -134,12 +157,22 @@ export class Unit {
     const hasLaser = this.hasAugment('laser');
     const hasExecute = this.hasAugment('execute');
 
-    const angles = hasSplit3
-      ? [this.aimAngle - 0.28, this.aimAngle, this.aimAngle + 0.28]
-      : [this.aimAngle];
+    // 스택(1~3)만큼 발사 수 증가 + 3갈래 증강 시 +2발 추가
+    const shotCount = this.stack + (hasSplit3 ? 2 : 0);
+    const angles = [];
+    if (shotCount === 1) {
+      angles.push(this.aimAngle);
+    } else {
+      const spreadStep = 0.14;
+      const startOffset = -((shotCount - 1) * spreadStep) * 0.5;
+      for (let i = 0; i < shotCount; i++) {
+        angles.push(this.aimAngle + startOffset + i * spreadStep);
+      }
+    }
 
+    // 1. [관통 레이저]
     if (hasLaser) {
-      const beamLength = range * 1.12;
+      const beamLength = range * 1.15;
       for (const ang of angles) {
         const endX = slot.cx + Math.cos(ang) * beamLength;
         const endY = slot.cy + Math.sin(ang) * beamLength;
@@ -160,11 +193,7 @@ export class Unit {
             if (isExecute && effects) {
               effects.spawnFloatingText(pt.x, pt.y - 16, 'EXEC!', '#f43f5e', 12);
             }
-            if (!overdrive && rhythm) {
-              rhythm.addFeverGauge(killed ? 6 : 1.5);
-            }
             if (killed && onEnemyKilled) onEnemyKilled(e);
-
             if (hasExplosive) {
               this._triggerSplash(pt.x, pt.y, e, enemies, track, effects, onEnemyKilled);
             }
@@ -174,23 +203,30 @@ export class Unit {
       return;
     }
 
-    const speed = overdrive ? 700 : 560;
-    const radius = isPerfectShot ? 8 : (overdrive ? 6.8 : 5);
+    // 2. 투사체 발사 (중앙 탄환은 타겟 유도, 추가 스택/분열 탄환은 미세 각도 확산 발사)
+    const speed = overdrive ? 700 : 580;
+    const isHighTier = this.grade === 'legendary' || this.grade === 'mythic';
+    const radius = isHighTier ? 7.5 : (overdrive ? 6.5 : 5);
+    const midIdx = Math.floor(angles.length / 2);
 
     angles.forEach((ang, idx) => {
-      const isCenter = !hasSplit3 || idx === 1;
+      const isCenter = idx === midIdx;
+      // 같은 칸에 x2/x3 중첩 시 살짝 발사 위치 오프셋을 주어 마릿수 사격감이 시각적으로 보임
+      const perpX = -Math.sin(this.aimAngle) * (idx - midIdx) * 6;
+      const perpY = Math.cos(this.aimAngle) * (idx - midIdx) * 6;
+
       projectileManager.spawn({
-        x: slot.cx,
-        y: slot.cy,
+        x: slot.cx + perpX,
+        y: slot.cy + perpY,
         target: isCenter ? target : null,
         vx: isCenter ? 0 : Math.cos(ang) * speed,
         vy: isCenter ? 0 : Math.sin(ang) * speed,
-        maxTravel: range * 1.25,
+        maxTravel: range * 1.28,
         damage: this.damage,
         speed,
         radius,
-        isOverdriveShot: overdrive,
-        isPerfectShot,
+        isOverdriveShot: overdrive || isHighTier,
+        isPerfectShot: isPerfectShot || this.grade === 'mythic',
         hasExplosive,
         hasExecute,
       });
@@ -219,9 +255,6 @@ export class Unit {
   }
 
   update(dt, slot, range, enemies, track, projectileManager, rhythm, effects, onEnemyKilled) {
-    // 버프 서포터는 직접 공격하지 않음
-    if (this.isBuffer) return;
-
     if (this.recoil > 0) {
       this.recoil = Math.max(0, this.recoil - dt * 7);
     }
@@ -238,7 +271,7 @@ export class Unit {
       }
     }
 
-    // [충격파 지진파] 순수 디펜스 모드용 4초 주기 자체 충격파 & 넉백
+    // [충격파 지진파] 증강: 4초 주기 자체 충격파 & 넉백
     const quakeStacks = this.countAugment('quake');
     if (quakeStacks > 0) {
       this.quakeCooldown -= dt;
@@ -246,8 +279,8 @@ export class Unit {
         this.quakeCooldown = 4.0;
         const quakeRadius = 128;
         const radiusSq = quakeRadius * quakeRadius;
-        const knockbackDist = Math.round(62 * quakeStacks * this.buffMultiplier);
-        const quakeDamage = 24 * quakeStacks;
+        const knockbackDist = Math.round(62 * quakeStacks * this.speedBuffMultiplier);
+        const quakeDamage = 26 * quakeStacks;
 
         if (effects) effects.spawnUnitQuake(slot.cx, slot.cy, quakeRadius);
 
@@ -278,7 +311,7 @@ export class Unit {
 export class UnitManager {
   constructor() {
     this.units = [];
-    this.buffLinks = []; // [{ fromSlot, toSlot }] 렌더링용 초록 연결선
+    this.buffLinks = [];
     this._nextId = 1;
   }
 
@@ -294,27 +327,208 @@ export class UnitManager {
   }
 
   /**
-   * 70% 공격 유닛(dealer) / 30% 버프 서포터(buffer) 확률 소환
+   * 특정 캐릭터(defId)를 필드에 추가:
+   * - maxStack > 1이고 필드에 이미 같은 캐릭터(stack < maxStack)가 있으면 기존 칸에 자동 합류(+1)
+   * - 그렇지 않으면 preferredSlot 또는 첫 번째 빈 칸에 새로 배치
    */
-  placeRandomUnit(slot, track, { isOverdriveActive = false, forceRole = null } = {}) {
-    if (!slot || slot.unit) return null;
-    const role = forceRole ?? (Math.random() < 0.7 ? 'dealer' : 'buffer');
-    const unit = new Unit(this._nextId++, {
-      slotId: slot.id,
-      role,
-      fireInterval: 0.6,
-      damage: 35,
-    });
-    unit.isOverdrive = isOverdriveActive;
-    slot.unit = unit;
-    this.units.push(unit);
+  addOrStackUnit(defId, track, { preferredSlot = null, count = 1, inheritedAugments = [] } = {}) {
+    const def = UNIT_MAP[defId];
+    if (!def) return null;
+
+    let remaining = count;
+    let lastAffectedSlot = null;
+
+    // 1. 기존 칸 자동 합류 (일반/희귀/영웅)
+    if (def.maxStack > 1) {
+      for (const slot of track.slots) {
+        if (remaining <= 0) break;
+        if (slot.unit && slot.unit.defId === defId && slot.unit.canStackMore) {
+          const add = Math.min(remaining, slot.unit.maxStack - slot.unit.stack);
+          slot.unit.stack += add;
+          if (inheritedAugments.length > 0) {
+            slot.unit.absorbAugments(inheritedAugments);
+            inheritedAugments = [];
+          }
+          remaining -= add;
+          lastAffectedSlot = slot;
+        }
+      }
+    }
+
+    // 2. 남은 마릿수는 빈 슬롯에 배치
+    while (remaining > 0) {
+      let targetSlot = preferredSlot && !preferredSlot.unit ? preferredSlot : null;
+      preferredSlot = null;
+      if (!targetSlot) {
+        targetSlot = track.slots.find((s) => !s.unit) || null;
+      }
+      if (!targetSlot) break; // 18칸 모두 가득 참
+
+      const placeCount = Math.min(remaining, def.maxStack);
+      const unit = new Unit(this._nextId++, {
+        slotId: targetSlot.id,
+        defId,
+        stack: placeCount,
+        augments: inheritedAugments,
+      });
+      inheritedAugments = [];
+      targetSlot.unit = unit;
+      this.units.push(unit);
+      remaining -= placeCount;
+      lastAffectedSlot = targetSlot;
+    }
+
     this.recomputeAdjacencyBuffs(track);
-    return unit;
+    return lastAffectedSlot ? { slot: lastAffectedSlot, unit: lastAffectedSlot.unit, placed: count - remaining } : null;
   }
 
   /**
-   * 선택된 슬롯의 유닛 판매/제거
+   * 50 G 랜덤 소환 (자동 합류 우선)
    */
+  summonRandom(track, preferredSlot = null) {
+    const def = rollSummonUnitDef();
+    // 필드가 꽉 찼는데 자동 합류도 불가능하면 null 반환
+    const hasEmpty = track.slots.some((s) => !s.unit);
+    const canAutoStack =
+      def.maxStack > 1 &&
+      track.slots.some((s) => s.unit && s.unit.defId === def.id && s.unit.canStackMore);
+
+    if (!hasEmpty && !canAutoStack) return null;
+    return this.addOrStackUnit(def.id, track, { preferredSlot, count: 1 });
+  }
+
+  /**
+   * 드래그 앤 드롭:
+   * - 같은 캐릭터이고 대상 칸이 최대 스택 미만이면 합치기(증강도 승계)
+   * - 그 외에는 두 칸 자리 맞교환(Swap)
+   */
+  mergeOrSwapSlots(fromSlot, toSlot, track) {
+    if (!fromSlot || !toSlot || fromSlot === toSlot || !fromSlot.unit) return null;
+
+    const src = fromSlot.unit;
+    const dst = toSlot.unit;
+
+    // 같은 캐릭터 합치기
+    if (dst && src.defId === dst.defId && dst.canStackMore) {
+      const space = dst.maxStack - dst.stack;
+      const moveCount = Math.min(space, src.stack);
+      dst.stack += moveCount;
+      dst.absorbAugments(src.augments);
+      src.stack -= moveCount;
+
+      if (src.stack <= 0) {
+        fromSlot.unit = null;
+        this.units = this.units.filter((u) => u !== src);
+      }
+      this.recomputeAdjacencyBuffs(track);
+      return { action: 'merge', targetSlot: toSlot };
+    }
+
+    // 자리 맞교환(Swap) 또는 빈 칸 이동
+    toSlot.unit = src;
+    src.slotId = toSlot.id;
+
+    fromSlot.unit = dst;
+    if (dst) dst.slotId = fromSlot.id;
+
+    this.recomputeAdjacencyBuffs(track);
+    return { action: dst ? 'swap' : 'move', targetSlot: toSlot };
+  }
+
+  /**
+   * 랜덤 3합성: x3 스택 소모 -> 상위 등급 랜덤 유닛 x1 생성 + 증강 승계
+   */
+  synthesizeSlot(slot, track) {
+    if (!slot || !slot.unit || !slot.unit.canRandomSynthesize) return null;
+    const oldUnit = slot.unit;
+    const nextGrade = GRADES[oldUnit.grade].nextGrade;
+    if (!nextGrade) return null;
+
+    const inherited = [...oldUnit.augments];
+    const nextDef = pickRandomUnitByGrade(nextGrade);
+
+    // 기존 유닛 제거
+    slot.unit = null;
+    this.units = this.units.filter((u) => u !== oldUnit);
+
+    // 상위 유닛 생성 (자동 합류 가능하면 합류, 아니면 방금 비운 자리에 배치)
+    return this.addOrStackUnit(nextDef.id, track, {
+      preferredSlot: slot,
+      count: 1,
+      inheritedAugments: inherited,
+    });
+  }
+
+  /**
+   * 18칸 필드 전체의 캐릭터별 보유 마릿수(스택 합산) 집계
+   */
+  getInventoryCounts() {
+    const counts = {};
+    for (const u of this.units) {
+      counts[u.defId] = (counts[u.defId] || 0) + u.stack;
+    }
+    return counts;
+  }
+
+  /**
+   * 특정 확정 조합 레시피 제작 가능 여부
+   */
+  canCraftRecipe(recipe, counts = null) {
+    const inv = counts || this.getInventoryCounts();
+    return recipe.ingredients.every((ing) => (inv[ing.id] || 0) >= ing.count);
+  }
+
+  getCraftableRecipes() {
+    const inv = this.getInventoryCounts();
+    return RECIPES.filter((r) => this.canCraftRecipe(r, inv));
+  }
+
+  /**
+   * 확정 조합 실행: 재료 마릿수 차감 + 소모된 유닛의 증강 최대 3개 승계 + 결과 유닛 즉시 소환
+   */
+  craftRecipe(recipe, track) {
+    if (!this.canCraftRecipe(recipe)) return null;
+
+    const inheritedAugments = [];
+    let freedSlot = null;
+
+    for (const ing of recipe.ingredients) {
+      let need = ing.count;
+      // 스택이 적은 칸부터 차감하여 빈 칸을 깔끔하게 확보
+      const matchingSlots = track.slots
+        .filter((s) => s.unit && s.unit.defId === ing.id)
+        .sort((a, b) => a.unit.stack - b.unit.stack);
+
+      for (const s of matchingSlots) {
+        if (need <= 0) break;
+        const u = s.unit;
+        const take = Math.min(need, u.stack);
+
+        // 재료 유닛의 증강 승계 수집
+        for (const augId of u.augments) {
+          if (inheritedAugments.length < MAX_UNIT_AUGMENTS) {
+            inheritedAugments.push(augId);
+          }
+        }
+
+        u.stack -= take;
+        need -= take;
+
+        if (u.stack <= 0) {
+          if (!freedSlot) freedSlot = s;
+          s.unit = null;
+          this.units = this.units.filter((item) => item !== u);
+        }
+      }
+    }
+
+    return this.addOrStackUnit(recipe.resultId, track, {
+      preferredSlot: freedSlot,
+      count: 1,
+      inheritedAugments,
+    });
+  }
+
   removeUnit(slot, track) {
     if (!slot || !slot.unit) return null;
     const removed = slot.unit;
@@ -325,14 +539,14 @@ export class UnitManager {
   }
 
   /**
-   * 상하좌우 인접 4칸 버프 서포터 수 계산 및 연결선 갱신
+   * 스코티시(낚시꾼·골드) & 웰시코기(제빵사·골드): 상하좌우 인접 유닛 공속 +25%/스택 버프
    */
   recomputeAdjacencyBuffs(track) {
     this.buffLinks = [];
     if (!track) return;
 
     for (const u of this.units) {
-      u.adjacentBufferCount = 0;
+      u.adjacentSupporterStacks = 0;
     }
 
     const slotByRC = new Map();
@@ -348,12 +562,12 @@ export class UnitManager {
     ];
 
     for (const slot of track.slots) {
-      if (!slot.unit || !slot.unit.isBuffer) continue;
+      if (!slot.unit || !slot.unit.isGoldSupporter) continue;
 
       for (const [dr, dc] of dirs) {
         const nb = slotByRC.get(`${slot.row + dr},${slot.col + dc}`);
-        if (nb && nb.unit && nb.unit.isDealer) {
-          nb.unit.adjacentBufferCount += 1;
+        if (nb && nb.unit) {
+          nb.unit.adjacentSupporterStacks += slot.unit.stack;
           this.buffLinks.push({ fromSlot: slot, toSlot: nb });
         }
       }
@@ -361,71 +575,21 @@ export class UnitManager {
   }
 
   /**
-   * 배치된 버프 서포터가 인접 딜러에게 부여 중인 총 넉백 보너스 배율 (주인공 뿅망치에도 시너지 연동 가능)
+   * 웨이브 종료 시 골드 서포터(낚시꾼 스코티시 / 제빵사 코기) 마리당 +15 G 계산
    */
-  getActiveBufferCountForSlot(slot, track) {
-    if (!slot || !track) return 0;
-    let count = 0;
-    for (const link of this.buffLinks) {
-      if (link.fromSlot.id === slot.id) count++;
+  getSupporterWaveGold() {
+    let totalCount = 0;
+    for (const u of this.units) {
+      if (u.isGoldSupporter) totalCount += u.stack;
     }
-    return count;
-  }
-
-  setOverdriveAll(active) {
-    for (let i = 0; i < this.units.length; i++) {
-      this.units[i].isOverdrive = active;
-    }
+    return {
+      supporterCount: totalCount,
+      gold: totalCount * SUPPORTER_GOLD_PER_STACK,
+    };
   }
 
   hasEquippableUnit() {
     return this.units.some((u) => u.canEquipAugment);
-  }
-
-  /**
-   * [뿅망치 지진파] 증강을 가진 딜러 유닛들의 추가 충격파 + 인접 버프 서포터 넉백 위력(+35%/기) 반영
-   */
-  triggerHammerQuakes({ track, enemies, effects, isPerfect, onEnemyKilled }) {
-    const quakeRadius = isPerfect ? 145 : 118;
-    const radiusSq = quakeRadius * quakeRadius;
-    const baseKnockback = isPerfect ? 95 : 58;
-    const quakeDamage = isPerfect ? 32 : 20;
-
-    for (let i = 0; i < this.units.length; i++) {
-      const unit = this.units[i];
-      if (!unit.isDealer) continue;
-      const stacks = unit.countAugment('quake');
-      if (stacks <= 0) continue;
-
-      const slot = track.getSlotById(unit.slotId);
-      if (!slot) continue;
-
-      if (effects) {
-        effects.spawnUnitQuake(slot.cx, slot.cy, quakeRadius);
-      }
-
-      const knockbackDist = Math.round(baseKnockback * stacks * unit.buffMultiplier);
-
-      for (let j = 0; j < enemies.length; j++) {
-        const e = enemies[j];
-        if (e.isDead) continue;
-        const pt = track.getPointAtDistance(e.distance);
-        const dx = pt.x - slot.cx;
-        const dy = pt.y - slot.cy;
-        if (dx * dx + dy * dy <= radiusSq) {
-          const { amount, isExecute } = unit.computeDamageFor(e, quakeDamage * stacks);
-          const killed = e.takeDamage(amount);
-          if (isExecute && effects) {
-            effects.spawnFloatingText(pt.x, pt.y - 16, 'EXEC!', '#f43f5e', 12);
-          }
-          if (killed) {
-            if (onEnemyKilled) onEnemyKilled(e);
-          } else {
-            e.applyKnockback(knockbackDist, { isPerfectHammer: false });
-          }
-        }
-      }
-    }
   }
 
   update(dt, track, enemies, projectileManager, rhythm, effects, onEnemyKilled) {

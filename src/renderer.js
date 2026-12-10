@@ -1,10 +1,8 @@
 import { AUGMENT_MAP } from './augments.js';
+import { GRADES, getUnitSprite } from './roster.js';
 
 /**
- * Renderer — Stage 2 캔버스 렌더러
- * - 슬롯 하단 장착 증강 보석/별 아이콘(1~3개) + 3개 완성 시 에이스 금색 오라
- * - 증강 장착 대상 선택 모드(augment_equip) 시 장착 가능한 유닛 밝은 펄스 하이라이트
- * - 관통 레이저 빔, 광역 폭발탄, 뿅망치 지진파, 치명타 팝업 렌더링
+ * Renderer — 5등급 캐릭터 스프라이트(폴백 포함), 등급 테두리, x1~x3 스택 배지, 드래그 고스트, 서포터 연결선 렌더러
  */
 export class Renderer {
   constructor(canvas) {
@@ -32,7 +30,7 @@ export class Renderer {
     effects,
     heroDuo,
     buffLinks,
-    { elapsedTime, enemyLimit, hoveredSlotId, selectedSlotId, isEquipMode },
+    { elapsedTime, enemyLimit, hoveredSlotId, selectedSlotId, isEquipMode, dragState },
   ) {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
@@ -43,11 +41,19 @@ export class Renderer {
     ctx.translate(shake.x, shake.y);
 
     this._drawBackgroundGrid(ctx);
-    this._drawTrack(ctx, track, rhythm);
+    this._drawTrack(ctx, track);
     this._drawDirectionChevrons(ctx, track);
     this._drawRangeIndicators(ctx, track, hoveredSlotId, selectedSlotId);
-    this._drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId, isEquipMode, elapsedTime, buffLinks);
-    // 피버 게이지/비트 바는 순수 디펜스 밸런스 테스트 중 임시 비활성화
+    this._drawInnerSlotsAndUnits(
+      ctx,
+      track,
+      hoveredSlotId,
+      selectedSlotId,
+      isEquipMode,
+      elapsedTime,
+      buffLinks,
+      dragState,
+    );
     this._drawSpawnPoint(ctx, track, elapsedTime);
     this._drawShockwaves(ctx, effects.shockwaves);
     this._drawBeams(ctx, effects.beams);
@@ -56,6 +62,7 @@ export class Renderer {
     this._drawHeroDuo(ctx, heroDuo, elapsedTime);
     this._drawParticles(ctx, effects.particles);
     this._drawFloatingTexts(ctx, effects.floatingTexts);
+    this._drawDragGhost(ctx, dragState, elapsedTime);
 
     ctx.restore();
   }
@@ -79,26 +86,11 @@ export class Renderer {
     ctx.stroke();
   }
 
-  _drawTrack(ctx, track, rhythm) {
+  _drawTrack(ctx, track) {
     ctx.save();
-    const pulse = rhythm.beatPulse;
-    const isFever = rhythm.isFever;
-    const isPerfect = rhythm.isPerfectBoost;
-
     track.tracePath(ctx);
-    if (isFever) {
-      ctx.strokeStyle = isPerfect
-        ? `rgba(250, 204, 21, ${0.5 + pulse * 0.45})`
-        : `rgba(56, 189, 248, ${0.48 + pulse * 0.45})`;
-      ctx.lineWidth = track.laneWidth + 10 + pulse * 4;
-    } else if (rhythm.isFeverReady) {
-      const readyGlow = 0.45 + Math.sin(rhythm.readyPulseTime * 7) * 0.25;
-      ctx.strokeStyle = `rgba(250, 204, 21, ${readyGlow})`;
-      ctx.lineWidth = track.laneWidth + 9;
-    } else {
-      ctx.strokeStyle = '#333d61';
-      ctx.lineWidth = track.laneWidth + 8;
-    }
+    ctx.strokeStyle = '#333d61';
+    ctx.lineWidth = track.laneWidth + 8;
     ctx.lineJoin = 'round';
     ctx.stroke();
 
@@ -109,12 +101,9 @@ export class Renderer {
 
     track.tracePath(ctx);
     ctx.setLineDash([10, 12]);
-    ctx.strokeStyle = isFever
-      ? `rgba(125, 211, 252, ${0.32 + pulse * 0.28})`
-      : 'rgba(148, 163, 212, 0.24)';
+    ctx.strokeStyle = 'rgba(148, 163, 212, 0.24)';
     ctx.lineWidth = 2;
     ctx.stroke();
-
     ctx.restore();
   }
 
@@ -148,10 +137,10 @@ export class Renderer {
 
     if (selectedSlotId !== null) {
       const selectedSlot = track.getSlotById(selectedSlotId);
-      if (selectedSlot && selectedSlot.unit && selectedSlot.unit.isDealer) {
+      if (selectedSlot && selectedSlot.unit) {
         this._drawRangeCircle(ctx, selectedSlot.cx, selectedSlot.cy, range, {
-          fill: 'rgba(59, 130, 246, 0.14)',
-          stroke: 'rgba(96, 165, 250, 0.65)',
+          fill: 'rgba(59, 130, 246, 0.13)',
+          stroke: 'rgba(96, 165, 250, 0.6)',
           dashed: false,
         });
       }
@@ -161,25 +150,35 @@ export class Renderer {
       const hoveredSlot = track.getSlotById(hoveredSlotId);
       if (hoveredSlot && !hoveredSlot.unit) {
         this._drawRangeCircle(ctx, hoveredSlot.cx, hoveredSlot.cy, range, {
-          fill: 'rgba(56, 189, 248, 0.10)',
-          stroke: 'rgba(125, 211, 252, 0.55)',
+          fill: 'rgba(56, 189, 248, 0.09)',
+          stroke: 'rgba(125, 211, 252, 0.45)',
           dashed: true,
         });
       }
     }
   }
 
-  /**
-   * 버프 서포터 -> 상하좌우 인접 딜러 은은한 초록색 연결선 (시각적 절제 + 명확한 시인성)
-   */
+  _drawRangeCircle(ctx, cx, cy, radius, { fill, stroke, dashed }) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (dashed) ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   _drawBuffLinks(ctx, buffLinks, elapsedTime) {
     if (!buffLinks || buffLinks.length === 0) return;
     const bpmPulse = 0.5 + 0.5 * Math.sin(elapsedTime * Math.PI * 4);
     ctx.save();
     ctx.shadowColor = '#4ade80';
     ctx.shadowBlur = 8;
-    ctx.strokeStyle = `rgba(74, 222, 128, ${0.48 + bpmPulse * 0.34})`;
-    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = `rgba(74, 222, 128, ${0.46 + bpmPulse * 0.34})`;
+    ctx.lineWidth = 3.2;
     ctx.lineCap = 'round';
     ctx.setLineDash([6, 4]);
     for (let i = 0; i < buffLinks.length; i++) {
@@ -192,79 +191,79 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawRangeCircle(ctx, cx, cy, radius, { fill, stroke, dashed }) {
+  _drawInnerSlotsAndUnits(
+    ctx,
+    track,
+    hoveredSlotId,
+    selectedSlotId,
+    isEquipMode,
+    elapsedTime,
+    buffLinks,
+    dragState,
+  ) {
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
-
-    if (dashed) ctx.setLineDash([8, 6]);
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  _drawInnerSlotsAndUnits(ctx, track, rhythm, hoveredSlotId, selectedSlotId, isEquipMode, elapsedTime, buffLinks) {
-    ctx.save();
-    const pulse = rhythm.beatPulse;
-    const isPerfect = rhythm.isPerfectBoost;
     const equipPulse = 0.5 + 0.5 * Math.sin(elapsedTime * 8);
+    const dragSrcId = dragState?.active ? dragState.fromSlotId : null;
 
-    // 1패스: 슬롯 배경 및 테두리 먼저 그리기
+    // 1패스: 슬롯 배경 및 등급별 테두리
     for (const slot of track.slots) {
-      const r = Math.min(9, slot.size * 0.15);
+      const r = Math.min(10, slot.size * 0.16);
       const { x, y, size, unit } = slot;
       const isHovered = slot.id === hoveredSlotId;
       const isSelected = slot.id === selectedSlotId;
       const isEquipTarget = isEquipMode && unit && unit.canEquipAugment;
+      const isDragTarget = dragSrcId !== null && dragSrcId !== slot.id && isHovered;
 
       ctx.beginPath();
       ctx.roundRect(x, y, size, size, r);
-      if (isEquipTarget) {
+      if (isDragTarget) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.32)';
+      } else if (isEquipTarget) {
         ctx.fillStyle = isHovered
           ? 'rgba(250, 204, 21, 0.34)'
           : `rgba(56, 189, 248, ${0.18 + equipPulse * 0.16})`;
-      } else if (isSelected) {
-        ctx.fillStyle = 'rgba(59, 130, 246, 0.24)';
-      } else if (isHovered && !unit) {
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+      } else if (unit) {
+        ctx.fillStyle = GRADES[unit.grade].bg;
+      } else if (isHovered) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
       } else {
-        ctx.fillStyle = 'rgba(34, 42, 68, 0.62)';
+        ctx.fillStyle = 'rgba(34, 42, 68, 0.58)';
       }
       ctx.fill();
 
+      // 테두리 색상 (등급별: 일반 회색 / 희귀 파랑 / 영웅 보라 / 전설 주황 / 신화 금색·무지개)
       if (unit) {
         ctx.setLineDash([]);
-        if (isEquipTarget) {
+        if (isDragTarget) {
+          ctx.strokeStyle = '#7dd3fc';
+          ctx.lineWidth = 3;
+        } else if (isEquipTarget) {
           ctx.strokeStyle = isHovered ? '#fde047' : `rgba(253, 224, 71, ${0.55 + equipPulse * 0.45})`;
-          ctx.lineWidth = isHovered ? 3 : 2.5;
-        } else if (unit.isBuffer) {
-          ctx.strokeStyle = isSelected ? '#4ade80' : 'rgba(74, 222, 128, 0.65)';
-          ctx.lineWidth = isSelected ? 2.5 : 1.75;
-        } else if (unit.isAce) {
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 2.5;
-        } else if (unit.isOverdrive) {
-          ctx.strokeStyle = isPerfect
-            ? `rgba(250, 204, 21, ${0.6 + pulse * 0.4})`
-            : `rgba(56, 189, 248, ${0.55 + pulse * 0.45})`;
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 2.8;
+        } else if (unit.grade === 'mythic') {
+          const grad = ctx.createLinearGradient(x, y, x + size, y + size);
+          const shift = (elapsedTime * 0.6) % 1;
+          grad.addColorStop(0, '#facc15');
+          grad.addColorStop((0.33 + shift) % 1, '#38bdf8');
+          grad.addColorStop((0.66 + shift) % 1, '#f472b6');
+          grad.addColorStop(1, '#facc15');
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = isSelected ? 3.5 : 2.8;
         } else {
-          ctx.strokeStyle = isSelected ? '#60a5fa' : '#4a6096';
-          ctx.lineWidth = isSelected ? 2.5 : 1.75;
+          ctx.strokeStyle = isSelected ? '#ffffff' : GRADES[unit.grade].color;
+          ctx.lineWidth = isSelected ? 3 : (unit.grade === 'legendary' ? 2.6 : 2);
         }
       } else {
         ctx.setLineDash([5, 4]);
-        ctx.strokeStyle = isHovered && !isEquipMode ? '#7dd3fc' : '#4e5d91';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = isDragTarget ? '#7dd3fc' : (isHovered && !isEquipMode ? '#7dd3fc' : '#4e5d91');
+        ctx.lineWidth = isDragTarget ? 2.5 : 1.5;
       }
       ctx.stroke();
       ctx.setLineDash([]);
 
-      if (size >= 34) {
-        ctx.fillStyle = 'rgba(155, 168, 214, 0.5)';
+      // 빈 슬롯 번호
+      if (!unit && size >= 34) {
+        ctx.fillStyle = 'rgba(155, 168, 214, 0.42)';
         ctx.font = `600 ${size < 48 ? 9 : 10}px sans-serif`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
@@ -272,19 +271,19 @@ export class Renderer {
       }
     }
 
-    // 2패스: 슬롯 배경 위, 유닛 본체 아래에 초록 버프 연결선 그리기 (시인성 극대화)
+    // 2패스: 골드 서포터 초록 버프 연결선
     this._drawBuffLinks(ctx, buffLinks, elapsedTime);
 
-    // 3패스: 빈 슬롯 십자 / 버프 서포터(초록 원형) / 공격 유닛(파란 사각형) 그리기
+    // 3패스: 캐릭터 스프라이트(또는 폴백 도형), 스택 배지, 증강 보석, 3합성 가능 표시
     for (const slot of track.slots) {
       const { x, y, size, unit } = slot;
       const isHovered = slot.id === hoveredSlotId;
 
       if (!unit) {
-        const cross = Math.min(8, size * 0.15);
+        const cross = Math.min(8, size * 0.14);
         ctx.strokeStyle = isHovered && !isEquipMode
           ? 'rgba(125, 211, 252, 0.75)'
-          : 'rgba(130, 148, 206, 0.32)';
+          : 'rgba(130, 148, 206, 0.28)';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(slot.cx - cross, slot.cy);
@@ -292,319 +291,179 @@ export class Renderer {
         ctx.moveTo(slot.cx, slot.cy - cross);
         ctx.lineTo(slot.cx, slot.cy + cross);
         ctx.stroke();
-      } else if (unit.isBuffer) {
-        // [버프 서포터]: 초록색 원형, 120 BPM에 맞춰 제자리 통통 튀는 모션
-        const beatWave = Math.abs(Math.sin(elapsedTime * Math.PI * 2)); // 120 BPM (0.5s 주기)
-        const bounceY = -beatWave * 4.5;
-        const rBuf = Math.round(size * 0.255);
+        continue;
+      }
 
+      const isDraggingThis = dragSrcId === slot.id;
+      ctx.save();
+      if (isDraggingThis) ctx.globalAlpha = 0.35;
+
+      // 에이스 오라 (증강 3/3)
+      if (unit.isAce) {
         ctx.save();
-        ctx.translate(slot.cx, slot.cy + bounceY);
-
-        // 은은한 초록 버프 오라 링
-        ctx.beginPath();
-        ctx.arc(0, 0, rBuf + 4 + beatWave * 2, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(74, 222, 128, ${0.32 + beatWave * 0.25})`;
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 12;
+        ctx.strokeStyle = '#fde047';
         ctx.lineWidth = 2;
-        ctx.stroke();
-
-        // 본체 (초록 원형)
         ctx.beginPath();
-        ctx.arc(0, 0, rBuf, 0, Math.PI * 2);
-        ctx.fillStyle = '#22c55e';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#14532d';
+        ctx.roundRect(x + 2, y + 2, size - 4, size - 4, 8);
         ctx.stroke();
-
-        // 중앙 '+' 버프 마크
-        const pSize = Math.max(4, rBuf * 0.42);
-        ctx.strokeStyle = '#ecfdf5';
-        ctx.lineWidth = 2.4;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-pSize, 0);
-        ctx.lineTo(pSize, 0);
-        ctx.moveTo(0, -pSize);
-        ctx.lineTo(0, pSize);
-        ctx.stroke();
-
         ctx.restore();
+      }
+
+      // 3합성 가능 시 미세 황금 펄스 테두리
+      if (unit.canRandomSynthesize) {
+        const p = 0.5 + 0.5 * Math.sin(elapsedTime * 7);
+        ctx.strokeStyle = `rgba(250, 204, 21, ${0.4 + p * 0.55})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(x + 2, y + 2, size - 4, size - 4, 7);
+        ctx.stroke();
+      }
+
+      const sprite = getUnitSprite(unit.defId);
+      const bounceY = unit.isGoldSupporter ? -Math.abs(Math.sin(elapsedTime * Math.PI * 2)) * 3.5 : 0;
+      const recoilScale = 1 + unit.recoil * 0.1;
+
+      if (sprite) {
+        const pad = Math.max(4, size * 0.08);
+        const boxW = size - pad * 2;
+        const boxH = size - pad * 2 - 4;
+        const sc = Math.min(boxW / sprite.width, boxH / sprite.height) * recoilScale;
+        const dw = sprite.width * sc;
+        const dh = sprite.height * sc;
+        ctx.drawImage(sprite, slot.cx - dw * 0.5, slot.cy - dh * 0.5 + bounceY - 1, dw, dh);
       } else {
-        const baseUnitSize = Math.round(size * 0.48);
-        const overdriveScale = unit.isOverdrive ? 1 + pulse * 0.08 : 1;
-        const scale = (1 + unit.recoil * 0.12) * overdriveScale;
-        const uSize = baseUnitSize * scale;
-        const unitCenterY = slot.cy - (unit.augments.length > 0 ? 4 : 0);
-
-        ctx.save();
-        ctx.translate(slot.cx, unitCenterY);
-
-        // 인접 버프 서포터 적용 중이면 은은한 초록 외곽 링
-        if (unit.adjacentBufferCount > 0) {
-          ctx.beginPath();
-          ctx.roundRect(-uSize * 0.5 - 5.5, -uSize * 0.5 - 5.5, uSize + 11, uSize + 11, 9);
-          ctx.strokeStyle = 'rgba(74, 222, 128, 0.55)';
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-        }
-
-        // 3증강 에이스 오라 (금색 테두리 광채)
-        if (unit.isAce) {
-          ctx.save();
-          ctx.shadowColor = '#facc15';
-          ctx.shadowBlur = 12 + Math.sin(elapsedTime * 6) * 4;
-          ctx.beginPath();
-          ctx.roundRect(-uSize * 0.5 - 4, -uSize * 0.5 - 4, uSize + 8, uSize + 8, 8);
-          ctx.strokeStyle = '#fde047';
-          ctx.lineWidth = 2.6;
-          ctx.stroke();
-          ctx.restore();
-        } else if (unit.isOverdrive) {
-          ctx.save();
-          ctx.shadowColor = isPerfect ? '#fde047' : '#38bdf8';
-          ctx.shadowBlur = 10 + pulse * 10;
-          ctx.beginPath();
-          ctx.roundRect(-uSize * 0.5 - 3, -uSize * 0.5 - 3, uSize + 6, uSize + 6, 7);
-          ctx.strokeStyle = isPerfect ? '#fde047' : (pulse > 0.45 ? '#fde047' : '#38bdf8');
-          ctx.lineWidth = 2.5;
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // 유닛 본체 (파란색 정사각형)
+        // 스프라이트 미로드/부재 시 폴백 카드 렌더 (등급 색 원 + 진영 + 이름)
+        const rFallback = Math.max(12, size * 0.28) * recoilScale;
         ctx.beginPath();
-        ctx.roundRect(-uSize * 0.5, -uSize * 0.5, uSize, uSize, 5);
-        ctx.fillStyle = unit.isOverdrive ? '#0ea5e9' : '#3b82f6';
+        ctx.arc(slot.cx, slot.cy - 3 + bounceY, rFallback, 0, Math.PI * 2);
+        ctx.fillStyle = GRADES[unit.grade].color;
         ctx.fill();
         ctx.lineWidth = 2;
-        ctx.strokeStyle = unit.isAce ? '#fef08a' : (unit.isOverdrive ? '#bae6fd' : '#172554');
+        ctx.strokeStyle = '#0f172a';
         ctx.stroke();
 
-        // 조준 방향 표시선
-        ctx.rotate(unit.aimAngle);
-        ctx.fillStyle = unit.hasAugment('laser')
-          ? '#22d3ee'
-          : (unit.isOverdrive ? '#67e8f9' : '#fde047');
-        ctx.fillRect(uSize * 0.18, -2.5, uSize * 0.38, 5);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `900 ${Math.max(8, Math.round(size * 0.15))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(unit.name.slice(0, 3), slot.cx, slot.cy - 3 + bounceY);
+      }
 
-        ctx.restore();
+      // 좌상단: 진영 미니 아이콘 (고양이/강아지)
+      if (size >= 38) {
+        ctx.font = `${size < 52 ? 10 : 11}px sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(unit.side === 'cat' ? '🐱' : '🐶', x + 3, y + 3);
+      }
 
-        // 인접 버프 배지 (+35% / +70%...)
-        if (unit.adjacentBufferCount > 0 && size >= 40) {
-          ctx.fillStyle = '#4ade80';
-          ctx.font = '800 9px sans-serif';
-          ctx.textAlign = 'right';
-          ctx.textBaseline = 'top';
-          ctx.fillText(`+${unit.adjacentBufferCount * 35}%`, x + size - 4, y + 4);
-        }
+      // 우상단: 골드 서포터 마크 또는 인접 버프 수치
+      if (unit.isGoldSupporter && size >= 40) {
+        ctx.fillStyle = '#fde047';
+        ctx.font = '900 9px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillText('+G', x + size - 4, y + 4);
+      } else if (unit.adjacentSupporterStacks > 0 && size >= 42) {
+        ctx.fillStyle = '#4ade80';
+        ctx.font = '800 9px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`+${unit.adjacentSupporterStacks * 25}%`, x + size - 4, y + 4);
+      }
 
-        // 슬롯 하단 장착된 증강 보석/별 아이콘 (최대 3개)
-        if (unit.augments.length > 0) {
-          const count = unit.augments.length;
-          const gemSpacing = Math.min(13, size * 0.24);
-          const startGemX = slot.cx - ((count - 1) * gemSpacing) * 0.5;
-          const gemY = y + size - 8;
+      // 우하단: x1~x3 스택 배지 (2마리 이상 또는 3합성 가능 강조)
+      if (unit.stack >= 2) {
+        const badgeText = `x${unit.stack}`;
+        const bw = 22;
+        const bh = 15;
+        const bx = x + size - bw - 3;
+        const by = y + size - bh - 3;
 
-          for (let g = 0; g < count; g++) {
-            const aug = AUGMENT_MAP[unit.augments[g]];
-            const gx = startGemX + g * gemSpacing;
-            ctx.save();
-            ctx.translate(gx, gemY);
-            ctx.rotate(Math.PI * 0.25);
-            ctx.fillStyle = aug ? aug.color : '#fde047';
-            ctx.fillRect(-3.6, -3.6, 7.2, 7.2);
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 1.2;
-            ctx.strokeRect(-3.6, -3.6, 7.2, 7.2);
-            ctx.restore();
-          }
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, 5);
+        ctx.fillStyle = unit.canRandomSynthesize ? '#eab308' : 'rgba(15, 23, 42, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = unit.canRandomSynthesize ? '#fef08a' : GRADES[unit.grade].color;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        ctx.fillStyle = unit.canRandomSynthesize ? '#0f172a' : '#ffffff';
+        ctx.font = '900 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+      }
+
+      // 좌하단: 장착된 증강 보석 아이콘 (1~3개)
+      if (unit.augments.length > 0) {
+        const gemY = y + size - 8;
+        for (let g = 0; g < unit.augments.length; g++) {
+          const aug = AUGMENT_MAP[unit.augments[g]];
+          const gx = x + 9 + g * 10;
+          ctx.save();
+          ctx.translate(gx, gemY);
+          ctx.rotate(Math.PI * 0.25);
+          ctx.fillStyle = aug ? aug.color : '#fde047';
+          ctx.fillRect(-3.4, -3.4, 6.8, 6.8);
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(-3.4, -3.4, 6.8, 6.8);
+          ctx.restore();
         }
       }
+
+      ctx.restore();
     }
 
     ctx.restore();
   }
 
-  _drawFeverAndRhythmBar(ctx, track, rhythm) {
-    const grid = track.gridBounds;
-    const barW = Math.min(grid.width * 0.72, 310);
-    const barH = 18;
-    const cx = track.cx;
-    const trackInnerBottom = track.cy + track.height * 0.5 - track.laneWidth * 0.5;
-    const gridBottom = grid.y + grid.height;
-    const cy = gridBottom + (trackInnerBottom - gridBottom) * 0.52;
-
-    const left = cx - barW * 0.5;
-    const top = cy - barH * 0.5;
+  _drawDragGhost(ctx, dragState, elapsedTime) {
+    if (!dragState || !dragState.active || !dragState.unit) return;
+    const u = dragState.unit;
+    const sprite = getUnitSprite(u.defId);
+    const x = dragState.currX;
+    const y = dragState.currY;
 
     ctx.save();
-
-    if (!rhythm.isFever) {
-      const isReady = rhythm.isFeverReady;
-      const flash = 0.5 + 0.5 * Math.sin(rhythm.readyPulseTime * 8);
-
-      ctx.globalAlpha = isReady ? 1 : 0.62;
-      ctx.beginPath();
-      ctx.roundRect(left, top, barW, barH, 9);
-      ctx.fillStyle = 'rgba(15, 20, 34, 0.86)';
-      ctx.fill();
-
-      const fillW = Math.max(0, (barW - 4) * rhythm.gaugeRatio);
-      if (fillW > 0) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.roundRect(left + 2, top + 2, fillW, barH - 4, 7);
-        if (isReady) {
-          const grad = ctx.createLinearGradient(left, 0, left + barW, 0);
-          grad.addColorStop(0, '#38bdf8');
-          grad.addColorStop(0.5, '#fde047');
-          grad.addColorStop(1, '#38bdf8');
-          ctx.fillStyle = grad;
-        } else {
-          ctx.fillStyle = '#3b82f6';
-        }
-        ctx.fill();
-        ctx.restore();
-      }
-
-      ctx.beginPath();
-      ctx.roundRect(left, top, barW, barH, 9);
-      ctx.strokeStyle = isReady
-        ? `rgba(253, 224, 71, ${0.6 + flash * 0.4})`
-        : '#3b4873';
-      ctx.lineWidth = isReady ? 2 : 1.5;
-      ctx.stroke();
-
-      ctx.font = '900 11px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = isReady ? '#0f172a' : '#cbd5f5';
-      ctx.fillText(
-        isReady
-          ? 'PRESS SPACE FOR FEVER!'
-          : `FEVER CHARGING  ${Math.floor(rhythm.feverGauge)}%`,
-        cx,
-        cy + 0.5,
-      );
-
-      ctx.restore();
-      return;
-    }
-
+    ctx.globalAlpha = 0.85;
     ctx.beginPath();
-    ctx.roundRect(left, top, barW, barH, 9);
-    ctx.fillStyle = 'rgba(15, 20, 34, 0.92)';
+    ctx.arc(x, y, 28, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
     ctx.fill();
-    ctx.strokeStyle = rhythm.isPerfectBoost
-      ? `rgba(250, 204, 21, ${0.7 + rhythm.beatPulse * 0.3})`
-      : `rgba(56, 189, 248, ${0.65 + rhythm.beatPulse * 0.35})`;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = GRADES[u.grade].color;
+    ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    const perfectRatio = (rhythm.perfectWindow / rhythm.beatInterval) * 2;
-    const zoneW = Math.max(14, barW * 0.5 * perfectRatio);
-    ctx.fillStyle = rhythm.isPerfectBoost
-      ? 'rgba(250, 204, 21, 0.32)'
-      : 'rgba(56, 189, 248, 0.28)';
-    ctx.fillRect(cx - zoneW * 0.5, top + 1.5, zoneW, barH - 3);
-
-    ctx.strokeStyle = rhythm.hitFlash > 0.1 ? '#ffffff' : '#fde047';
-    ctx.lineWidth = 2.5 + rhythm.hitFlash * 2;
-    ctx.beginPath();
-    ctx.moveTo(cx, top - 3);
-    ctx.lineTo(cx, top + barH + 3);
-    ctx.stroke();
-
-    const halfW = barW * 0.5 - 7;
-    const offset = (1 - rhythm.beatPhase) * halfW;
-    const drawNote = (x) => {
-      ctx.beginPath();
-      ctx.roundRect(x - 3.5, top + 2.5, 7, barH - 5, 3);
-      ctx.fillStyle = rhythm.isPerfectBoost ? '#fde047' : '#38bdf8';
-      ctx.fill();
-    };
-    drawNote(cx - offset);
-    drawNote(cx + offset);
-
-    const odH = 3.5;
-    const odTop = top + barH + 4;
-    ctx.fillStyle = 'rgba(30, 41, 66, 0.85)';
-    ctx.fillRect(left + 10, odTop, barW - 20, odH);
-
-    const fillW = (barW - 20) * rhythm.feverRatio;
-    const grad = ctx.createLinearGradient(left + 10, 0, left + barW - 10, 0);
-    grad.addColorStop(0, '#38bdf8');
-    grad.addColorStop(1, '#fde047');
-    ctx.fillStyle = grad;
-    ctx.fillRect(left + 10, odTop, fillW, odH);
-
-    ctx.font = '900 11px sans-serif';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#fde047';
-    ctx.fillText(`FEVER ${rhythm.feverTimer.toFixed(1)}s`, left - 8, cy);
-
-    ctx.save();
-    const comboX = left + barW + 10;
-    const comboScale = 1 + rhythm.comboPop * 0.28;
-    ctx.translate(comboX, cy);
-    ctx.scale(comboScale, comboScale);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = '900 12px sans-serif';
-    ctx.fillStyle = rhythm.combo >= 5
-      ? '#fde047'
-      : (rhythm.combo > 0 ? '#38bdf8' : 'rgba(148, 163, 212, 0.55)');
-    ctx.fillText(`COMBO ${rhythm.combo}`, 0, 0);
-    ctx.restore();
-
-    if (rhythm.feedback) {
-      const { label, type, timer, duration } = rhythm.feedback;
-      const progress = 1 - timer / duration;
-      const alpha = progress < 0.7 ? 1 : Math.max(0, 1 - (progress - 0.7) / 0.3);
-      const lift = progress * 18;
-      const scale = progress < 0.15 ? 0.85 + (progress / 0.15) * 0.25 : 1.0;
-
-      ctx.save();
-      ctx.translate(cx, top - 14 - lift);
-      ctx.scale(scale, scale);
-      ctx.globalAlpha = alpha;
-      ctx.font = '900 18px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      let color = '#94a3b8';
-      if (type === 'perfect') color = '#38bdf8';
-      else if (type === 'good') color = '#fde047';
-
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(15, 20, 34, 0.92)';
-      ctx.strokeText(label, 0, 0);
-      ctx.fillStyle = color;
-      ctx.fillText(label, 0, 0);
-      ctx.restore();
+    if (sprite) {
+      const sc = Math.min(46 / sprite.width, 46 / sprite.height);
+      ctx.drawImage(sprite, x - (sprite.width * sc) * 0.5, y - (sprite.height * sc) * 0.5, sprite.width * sc, sprite.height * sc);
     }
 
+    if (u.stack > 1) {
+      ctx.fillStyle = '#fde047';
+      ctx.font = '900 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`x${u.stack}`, x + 18, y + 22);
+    }
     ctx.restore();
   }
 
   _drawHeroDuo(ctx, heroDuo, elapsedTime) {
     if (!heroDuo) return;
-
     ctx.save();
     for (let i = 0; i < heroDuo.heroes.length; i++) {
       const h = heroDuo.heroes[i];
-      const isSlamming = h.slamTimer > 0;
-      const idleBob = isSlamming ? 0 : Math.sin(elapsedTime * 5 + i * Math.PI) * 2.5;
-      const radius = isSlamming ? 16 : 14;
-
-      const drawX = isSlamming ? h.x - 24 : h.x;
-      const drawY = (isSlamming ? h.y - 10 : h.y) + idleBob;
+      const idleBob = Math.sin(elapsedTime * 5 + i * Math.PI) * 2.5;
+      const radius = 14;
+      const drawX = h.x;
+      const drawY = h.y + idleBob;
 
       ctx.save();
       ctx.translate(drawX, drawY);
-
       ctx.fillStyle = h.color;
       ctx.strokeStyle = h.stroke;
       ctx.lineWidth = 2;
@@ -650,61 +509,12 @@ export class Renderer {
       ctx.arc(4.5, -1.5, 2, 0, Math.PI * 2);
       ctx.fill();
 
-      if (!isSlamming) {
-        ctx.fillStyle = 'rgba(226, 232, 240, 0.8)';
-        ctx.font = '700 9px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillText(h.name, 0, radius + 3);
-      }
-
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.8)';
+      ctx.font = '700 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(h.name, 0, radius + 3);
       ctx.restore();
-
-      if (isSlamming) {
-        const progress = 1 - h.slamTimer / h.slamDuration;
-        const bounce = progress < 0.25 ? (progress / 0.25) * 0.15 : 0.15 * (1 - (progress - 0.25) / 0.75);
-        const angle = -0.08 - bounce;
-        const alpha = progress > 0.72 ? Math.max(0, 1 - (progress - 0.72) / 0.28) : 1;
-        const s = h.hammerScale;
-
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.translate(drawX + 6, drawY + 2);
-        ctx.rotate(angle);
-
-        const handleLen = 28 * s;
-        ctx.fillStyle = '#fde047';
-        ctx.strokeStyle = '#713f12';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.roundRect(0, -3.5 * s, handleLen, 7 * s, 3);
-        ctx.fill();
-        ctx.stroke();
-
-        const headW = 22 * s;
-        const headH = 38 * s;
-        const headX = handleLen - 4 * s;
-        const headY = -headH * 0.5;
-
-        if (h.isPerfect) {
-          ctx.shadowColor = '#fde047';
-          ctx.shadowBlur = 16;
-        }
-
-        ctx.beginPath();
-        ctx.roundRect(headX, headY, headW, headH, 7 * s);
-        ctx.fillStyle = h.isPerfect ? '#ef4444' : '#f43f5e';
-        ctx.fill();
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = '#4c0519';
-        ctx.stroke();
-
-        ctx.fillStyle = '#fde047';
-        ctx.fillRect(headX + 2, headY + 4 * s, headW - 4, 5 * s);
-        ctx.fillRect(headX + 2, headY + headH - 9 * s, headW - 4, 5 * s);
-
-        ctx.restore();
-      }
     }
     ctx.restore();
   }
@@ -746,7 +556,6 @@ export class Renderer {
       const alpha = Math.max(0, s.life / s.maxLife);
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
-
       if (s.fillColor) {
         ctx.save();
         ctx.globalAlpha = alpha * 0.85;
@@ -754,7 +563,6 @@ export class Renderer {
         ctx.fill();
         ctx.restore();
       }
-
       ctx.strokeStyle = s.color;
       ctx.globalAlpha = alpha * 0.92;
       ctx.lineWidth = s.lineWidth * alpha;
@@ -770,8 +578,6 @@ export class Renderer {
     for (let i = 0; i < beams.length; i++) {
       const b = beams[i];
       const alpha = Math.max(0, b.life / b.maxLife);
-
-      // 외곽 네온 글로우 빔
       ctx.save();
       ctx.globalAlpha = alpha * 0.85;
       ctx.strokeStyle = b.color;
@@ -784,7 +590,6 @@ export class Renderer {
       ctx.stroke();
       ctx.restore();
 
-      // 내부 흰색 코어
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = '#ffffff';
@@ -819,16 +624,11 @@ export class Renderer {
         ctx.restore();
       }
 
-      // 적 본체 (보스는 3배 크기 + 진홍색 + 왕관 + 굵은 체력 바)
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, enemy.radius, 0, Math.PI * 2);
-      if (isFlashing) {
-        ctx.fillStyle = '#ffffff';
-      } else if (enemy.isBoss) {
-        ctx.fillStyle = '#be123c';
-      } else {
-        ctx.fillStyle = isDanger ? '#ff3b3b' : '#ef4444';
-      }
+      if (isFlashing) ctx.fillStyle = '#ffffff';
+      else if (enemy.isBoss) ctx.fillStyle = '#be123c';
+      else ctx.fillStyle = isDanger ? '#ff3b3b' : '#ef4444';
       ctx.fill();
 
       ctx.lineWidth = enemy.isBoss ? 3.5 : 2;
@@ -845,7 +645,6 @@ export class Renderer {
       }
 
       if (enemy.isBoss) {
-        // 보스 왕관 도형
         const cy = pt.y - enemy.radius - 2;
         ctx.save();
         ctx.translate(pt.x, cy);
@@ -865,7 +664,6 @@ export class Renderer {
         ctx.stroke();
         ctx.restore();
 
-        // 보스 굵은 체력 바
         const barW = 64;
         const barH = 8;
         const barX = pt.x - barW * 0.5;
@@ -927,25 +725,18 @@ export class Renderer {
 
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fillStyle = '#22d3ee';
+        ctx.fillStyle = p.isPerfectShot ? '#facc15' : '#22d3ee';
         ctx.fill();
 
         ctx.lineWidth = 2;
-        ctx.strokeStyle = p.isPerfectShot ? '#fef08a' : '#ecfeff';
+        ctx.strokeStyle = '#ffffff';
         ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius * 0.44, 0, Math.PI * 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
-
         ctx.restore();
       } else {
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
         ctx.fillStyle = '#fde047';
         ctx.fill();
-
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = '#ca8a04';
         ctx.stroke();

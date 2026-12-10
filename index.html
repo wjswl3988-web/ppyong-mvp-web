@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stage 3 · 순수 디펜스 밸런스 테스트</title>
-  <link rel="stylesheet" href="./style.css?v=stage3c" />
+  <title>냥아치 &amp; 개야치 · 5등급 3중첩 &amp; 확정 조합 프로토타입</title>
+  <link rel="stylesheet" href="./style.css?v=stage4" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- 상단 HUD (피버 게이지 임시 비활성화) -->
+    <!-- 상단 HUD -->
     <header class="top-hud">
       <div class="hud-card" id="enemy-count-card">
         <span class="hud-label">현재 적 수</span>
@@ -22,6 +22,7 @@
         <span class="hud-label">보유 코인</span>
         <span class="hud-value gold-text" id="gold-value">150 G</span>
       </div>
+      <button type="button" class="codex-toggle-btn" id="btn-toggle-codex">조합 도감 보기</button>
     </header>
 
     <!-- 메인 캔버스 스테이지 -->
@@ -31,27 +32,48 @@
       <!-- 일시정지 배지 -->
       <div class="paused-badge hidden" id="paused-badge">PAUSED</div>
 
-      <!-- 보스 등장 / 보스 처치 알림 배너 -->
-      <div class="boss-banner hidden" id="boss-banner">BOSS DOWN! FEVER READY!</div>
+      <!-- 보스 / 조합 완성 배너 -->
+      <div class="boss-banner hidden" id="boss-banner"></div>
 
-      <!-- 선택된 유닛 정보 + 판매(25 G 환급) 바 -->
+      <!-- [조합 가능!] 확정 조합 퀵 바 -->
+      <div class="craft-ready-bar hidden" id="craft-ready-bar"></div>
+
+      <!-- 조합 도감 슬라이드 패널 -->
+      <aside class="codex-drawer hidden" id="codex-drawer">
+        <div class="codex-header">
+          <h3>확정 조합 도감 (13종)</h3>
+          <button type="button" class="codex-close-btn" id="btn-close-codex">✕</button>
+        </div>
+        <div class="codex-list" id="codex-list"></div>
+      </aside>
+
+      <!-- 선택된 유닛 정보 + [3합성] + [판매] 바 -->
       <div class="unit-info-bar hidden" id="unit-info-bar">
         <span class="unit-info-text" id="unit-info-text"></span>
-        <button type="button" class="sell-btn" id="btn-sell-unit">판매 (+25 G)</button>
+        <button type="button" class="synth-btn hidden" id="btn-synth-unit">3합성 → 희귀</button>
+        <button type="button" class="sell-btn" id="btn-sell-unit">판매 (+20 G)</button>
+      </div>
+
+      <!-- 하단 중앙 소환 버튼 -->
+      <div class="summon-action-wrap">
+        <button type="button" class="summon-btn" id="btn-summon">
+          유닛 소환 <span class="key-hint">50 G</span>
+        </button>
       </div>
 
       <!-- 증강 장착 대상 선택 배너 -->
       <div class="equip-banner hidden" id="equip-banner">
-        <span class="equip-banner-text" id="equip-banner-text">장착할 공격 유닛을 클릭하세요!</span>
+        <span class="equip-banner-text" id="equip-banner-text">장착할 유닛을 클릭하세요!</span>
         <div class="equip-banner-actions">
           <button type="button" class="banner-btn" id="btn-equip-cancel">카드 다시 보기</button>
           <button type="button" class="banner-btn skip hidden" id="btn-equip-skip">건너뛰고 다음 웨이브</button>
         </div>
       </div>
 
-      <!-- 디버그 테스트 버튼 (화면 구석) -->
+      <!-- 디버그 테스트 버튼 (우측 하단) -->
       <div class="debug-panel">
         <button type="button" class="debug-btn gold-debug" id="btn-add-gold">+500 G</button>
+        <button type="button" class="debug-btn legend-debug" id="btn-legend-materials">전설 재료 테스트 소환</button>
         <button type="button" class="debug-btn boss-debug" id="btn-goto-boss">WAVE 5 보스 바로가기</button>
         <button type="button" class="debug-btn wave-debug" id="btn-skip-wave">웨이브 완료</button>
         <button type="button" class="debug-btn accent" id="btn-spawn-10">+10마리 소환</button>
@@ -63,7 +85,7 @@
         <div class="augment-modal">
           <h2 class="wave-clear-title" id="wave-clear-title">WAVE 1 CLEAR!</h2>
           <p class="wave-clear-reward" id="wave-clear-reward">기본 보상 +100 G</p>
-          <p class="augment-guide">증강 1개를 선택한 뒤, 보드 위 원하는 공격 유닛을 클릭해 장착하세요.</p>
+          <p class="augment-guide">증강 1개를 선택한 뒤, 보드 위 원하는 유닛을 클릭해 장착하세요. (합성·조합 시 증강 승계)</p>
           <div class="augment-cards" id="augment-cards"></div>
           <div class="augment-footer">
             <button type="button" class="reroll-btn" id="btn-reroll">리롤 (30 G)</button>
@@ -96,6 +118,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=stage3c"></script>
+  <script type="module" src="./src/main.js?v=stage4"></script>
 </body>
 </html>
