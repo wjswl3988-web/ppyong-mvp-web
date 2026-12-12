@@ -13,7 +13,8 @@ import {
   RECIPES,
   getUnitsByFaction,
   getRecipesForFaction,
-  rollOppositeMercenaries,
+  rollBossReward,
+  BOSS_REWARD_TIERS,
   preloadAllUnitSprites,
 } from './roster.js';
 import { preloadFiveStepAssets } from './animator.js';
@@ -135,8 +136,8 @@ export class Game {
       this.gold += this.BOSS_KILL_GOLD;
       this.effects.spawnExplosion(pt.x, pt.y, 120);
       this.effects.spawnFloatingText(pt.x, pt.y - 24, `+${this.BOSS_KILL_GOLD}G!`, '#fde047', 16);
-      this._showBossBanner(`BOSS DOWN! +${this.BOSS_KILL_GOLD} G · 타 진영 용병 영입!`, 'down', 2.6);
-      // 5웨이브 보스 처치 직후 타 진영 용병 3지선다 팝업 (리롤 없음)
+      this._showBossBanner(`BOSS DOWN! +${this.BOSS_KILL_GOLD} G · 보스 보상!`, 'down', 2.6);
+      // 보스(10/20/30웨이브) 처치 직후 등급 확률 3지선다 팝업 (리롤 없음)
       this._openMercenaryDraft();
     } else {
       this.gold += this.KILL_GOLD;
@@ -145,7 +146,9 @@ export class Game {
   };
 
   _openMercenaryDraft() {
-    this.mercOffers = rollOppositeMercenaries(this.faction, 3);
+    const reward = rollBossReward(this.wave, this.faction, 3);
+    this.mercOffers = reward.choices;
+    this.rewardTier = reward.tier;
     this.pendingMercDefId = null;
     this.state = 'merc_pick';
     this._renderMercCards();
@@ -154,8 +157,9 @@ export class Game {
   }
 
   _renderMercCards() {
-    const oppLabel = this.faction === 'cat' ? '🐶 강아지 진영 용병' : '🐱 고양이 진영 용병';
-    this.ui.mercTitle.textContent = `BOSS 처치 보상 · ${oppLabel} 영입 (영웅 75% / 전설 25%)`;
+    const tier = BOSS_REWARD_TIERS[this.rewardTier] || BOSS_REWARD_TIERS.silver;
+    this.ui.mercTitle.textContent = `BOSS 처치 보상 · ${tier.label} 등급`;
+    this.ui.mercTitle.style.color = tier.color;
     this.ui.mercCards.innerHTML = '';
 
     for (const u of this.mercOffers) {
@@ -168,7 +172,7 @@ export class Game {
         <img class="merc-img" src="${u.spritePath}" alt="${u.name}" onerror="this.style.display='none'" />
         <div class="aug-name"><span class="grade-tag grade-${u.grade}" style="background:${g.color}">${g.label}</span> ${u.name}</div>
         <div class="aug-desc">${u.skillDesc}</div>
-        <div class="aug-cta">용병 영입하기</div>
+        <div class="aug-cta">영입하기</div>
       `;
       btn.addEventListener('click', () => this._pickMercenary(u.id));
       this.ui.mercCards.appendChild(btn);
@@ -189,7 +193,7 @@ export class Game {
     if (res) {
       const g = GRADES[res.unit.grade];
       this.effects.spawnExplosion(res.slot.cx, res.slot.cy, 72);
-      this.effects.spawnFloatingText(res.slot.cx, res.slot.cy - 18, `용병 합류! ${res.unit.name}`, g.color, 13);
+      this.effects.spawnFloatingText(res.slot.cx, res.slot.cy - 18, `합류! ${res.unit.name}`, g.color, 13);
       this.selectedSlotId = res.slot.id;
     }
 
@@ -439,7 +443,7 @@ export class Game {
     this.pendingAugmentId = null;
     this.enemyManager.setWave(this.wave);
 
-    if (this.wave % 5 === 0) {
+    if (this.wave % 10 === 0) {
       this.enemyManager.spawnBoss(this.track);
       this._showBossBanner(`WARNING! WAVE ${this.wave} BOSS 등장!`, 'spawn', 2.5);
     }
@@ -706,12 +710,12 @@ export class Game {
 
     this.ui.btnGotoBoss.addEventListener('click', () => {
       if (this.state === 'gameover') return;
-      this.wave = 5;
+      this.wave = 10;
       this.waveTimer = this.WAVE_DURATION;
       this.pendingAugmentId = null;
-      this.enemyManager.setWave(5);
+      this.enemyManager.setWave(10);
       this.enemyManager.spawnBoss(this.track);
-      this._showBossBanner('WARNING! WAVE 5 BOSS 등장!', 'spawn', 2.6);
+      this._showBossBanner('WARNING! WAVE 10 BOSS 등장!', 'spawn', 2.6);
       this.state = 'running';
       this._lastTimestamp = performance.now();
       this._syncHud();

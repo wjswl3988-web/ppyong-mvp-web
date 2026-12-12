@@ -192,7 +192,7 @@ export const UNITS_BY_GRADE = {
  */
 export const RECIPES = [
 
-  // ===== 초월 조합식 (티어리스트 보드 기준) =====
+  // ===== 초월 조합식 (게임 스펙 기준) =====
   {
     resultId: 'cat_nero_wukong',
     cross: true,
@@ -208,9 +208,9 @@ export const RECIPES = [
     cross: false,
     ingredients: [
       { id: 'cat_sphynx_pharaoh', count: 1 },
+      { id: 'cat_abyssinian', count: 1 },
       { id: 'cat_calico_gold', count: 1 },
       { id: 'cat_sphynx_shaman', count: 1 },
-      { id: 'cat_abyssinian', count: 1 },
     ],
   },
   {
@@ -234,25 +234,25 @@ export const RECIPES = [
     ],
   },
 
-  // ===== 신화 조합식 (티어리스트 보드 기준) =====
+  // ===== 신화 조합식 (게임 스펙 기준) =====
   {
     resultId: 'cat_savannah_aztec',
     cross: false,
     ingredients: [
+      { id: 'cat_bengal_ninja', count: 1 },
+      { id: 'cat_savannah_base', count: 1 },
       { id: 'cat_tuxedo', count: 1 },
       { id: 'cat_cheese', count: 1 },
       { id: 'cat_siamese', count: 1 },
-      { id: 'cat_bengal_ninja', count: 1 },
-      { id: 'cat_savannah_base', count: 1 },
     ],
   },
   {
     resultId: 'cat_mainecoon_cannon',
     cross: false,
     ingredients: [
-      { id: 'cat_mainecoon_base', count: 1 },
-      { id: 'cat_munchkin', count: 5 },
+      { id: 'cat_mainecoon_base', count: 2 },
       { id: 'cat_exotic_boxer', count: 1 },
+      { id: 'cat_munchkin', count: 5 },
     ],
   },
   {
@@ -268,7 +268,27 @@ export const RECIPES = [
     resultId: 'cat_abyssinian',
     cross: false,
     ingredients: [
+      { id: 'cat_cheese_double_champ', count: 1 },
       { id: 'cat_sphynx_shaman', count: 1 },
+      { id: 'cat_scottish_fisher', count: 1 },
+    ],
+  },
+  {
+    resultId: 'cat_cornish_rex',
+    cross: false,
+    ingredients: [
+      { id: 'cat_bengal_ninja', count: 1 },
+      { id: 'cat_tuxedo_007', count: 1 },
+      { id: 'cat_rusblue', count: 1 },
+    ],
+  },
+  {
+    resultId: 'cat_persian_sultan',
+    cross: false,
+    ingredients: [
+      { id: 'cat_rusblue_empress', count: 1 },
+      { id: 'cat_mainecoon_base', count: 1 },
+      { id: 'cat_scottish_fisher', count: 1 },
     ],
   },
   {
@@ -286,9 +306,9 @@ export const RECIPES = [
     resultId: 'dog_doberman_yakuza',
     cross: false,
     ingredients: [
-      { id: 'dog_doberman_base', count: 1 },
-      { id: 'dog_dachshund', count: 5 },
+      { id: 'dog_doberman_base', count: 2 },
       { id: 'dog_bulldog_boxer', count: 1 },
+      { id: 'dog_dachshund', count: 5 },
     ],
   },
   {
@@ -304,11 +324,22 @@ export const RECIPES = [
     resultId: 'dog_bloodhound',
     cross: false,
     ingredients: [
+      { id: 'dog_bulldog_double_champ', count: 1 },
       { id: 'dog_collie_lab', count: 1 },
+      { id: 'dog_corgi_baker', count: 1 },
+    ],
+  },
+  {
+    resultId: 'dog_dalmatian',
+    cross: false,
+    ingredients: [
+      { id: 'dog_husky_viking', count: 1 },
+      { id: 'dog_doberman_base', count: 1 },
+      { id: 'dog_baby_husky', count: 1 },
     ],
   },
 
-  // ===== 전설 조합식 (티어리스트 보드 기준) =====
+  // ===== 전설 조합식 (게임 스펙 기준) =====
   {
     resultId: 'cat_cheese_double_champ',
     cross: false,
@@ -358,7 +389,7 @@ export const RECIPES = [
     ],
   },
 
-  // ===== 영웅 조합식 (티어리스트 보드 기준) =====
+  // ===== 영웅 조합식 (게임 스펙 기준) =====
   {
     resultId: 'cat_tuxedo_007',
     cross: false,
@@ -442,7 +473,7 @@ export const RECIPES = [
     ],
   },
 
-  // ===== 희귀 조합식 (티어리스트 보드 기준) =====
+  // ===== 희귀 조합식 (게임 스펙 기준) =====
   {
     resultId: 'cat_tuxedo_gun',
     cross: false,
@@ -531,63 +562,60 @@ export function pickRandomUnitByGrade(grade, faction = null) {
 }
 
 /**
- * 50 G 소환: 현재 진영의 일반 4종 전용 (완전 분리)
+ * 50 G 소환 (내 진영 전용): 일반 75% / 희귀 21% / 영웅 3.5% / 전설 0.5%
+ * 영웅·전설 등급은 조커 기물(사바나캣·백구 / 삼색이·골든 리트리버) 가중치 2배
  */
+export const SUMMON_RATES = { legendary: 0.005, epic: 0.035, rare: 0.21 }; // 누적이 아닌 등급별 확률
+const JOKER_IDS = new Set(['cat_savannah_base', 'dog_baekgu', 'cat_calico_gold', 'dog_golden_retriever']);
+
 export function rollSummonUnitDef(faction = 'dog') {
-  return pickRandomUnitByGrade('common', faction);
+  const roll = Math.random();
+  let grade = 'common';
+  if (roll < SUMMON_RATES.legendary) grade = 'legendary';
+  else if (roll < SUMMON_RATES.legendary + SUMMON_RATES.epic) grade = 'epic';
+  else if (roll < SUMMON_RATES.legendary + SUMMON_RATES.epic + SUMMON_RATES.rare) grade = 'rare';
+
+  const pool = (UNITS_BY_GRADE[grade] || []).filter((u) => u.side === faction);
+  const weighted = [];
+  for (const u of pool) {
+    const w = JOKER_IDS.has(u.id) ? 2 : 1;
+    for (let i = 0; i < w; i++) weighted.push(u);
+  }
+  return weighted[Math.floor(Math.random() * weighted.length)];
 }
 
 /**
- * 5웨이브 보스 처치 보상: 타 진영 용병 3종 무작위 추첨 (리롤 없음, 영웅 75% / 전설 25%)
+ * 보스 처치 보상 (10 / 20 / 30웨이브): 등급 확률로 3지선다 (리롤 없음, 중복 없음)
+ *  실버 = 내 진영 희귀 / 골드 = 내 진영 영웅 / 프리즘 = 내 진영 전설 + 상대 진영 황금이
  */
-const MERC_POOLS = {
-  cat: {
-    epic: [
-      'cat_exotic_champ',
-      'cat_rusblue_ice',
-      'cat_sphynx_shaman',
-      'cat_mainecoon_base',
-      'cat_savannah_base',
-      'cat_tuxedo_007',
-    ],
-    legendary: ['cat_rusblue_empress', 'cat_bengal_ninja', 'cat_calico_gold'],
-  },
-  dog: {
-    epic: [
-      'dog_bulldog_champ',
-      'dog_baekgu',
-      'dog_collie_lab',
-      'dog_husky_base',
-      'dog_doberman_base',
-      'dog_sigor_sheriff',
-    ],
-    legendary: ['dog_husky_viking', 'dog_shiba_samurai', 'dog_golden_retriever'],
-  },
+export const BOSS_REWARD_RATES = {
+  10: { silver: 0.9, gold: 0.09, prism: 0.01 },
+  20: { silver: 0.45, gold: 0.45, prism: 0.1 },
+  30: { silver: 0.15, gold: 0.55, prism: 0.3 },
+};
+export const BOSS_REWARD_TIERS = {
+  silver: { label: '실버', color: '#cbd5e1' },
+  gold: { label: '골드', color: '#facc15' },
+  prism: { label: '프리즘', color: '#f0abfc' },
 };
 
-export function rollOppositeMercenaries(myFaction, count = 3) {
-  const opp = myFaction === 'cat' ? 'dog' : 'cat';
-  const pools = MERC_POOLS[opp];
-  const epicLeft = pools.epic.map((id) => UNIT_MAP[id]).filter(Boolean);
-  const legLeft = pools.legendary.map((id) => UNIT_MAP[id]).filter(Boolean);
+export function rollBossReward(wave, myFaction, count = 3) {
+  const rates = BOSS_REWARD_RATES[wave] || BOSS_REWARD_RATES[30];
+  const roll = Math.random();
+  let tier = 'silver';
+  if (roll < rates.prism) tier = 'prism';
+  else if (roll < rates.prism + rates.gold) tier = 'gold';
 
-  const picked = [];
-  for (let i = 0; i < count; i++) {
-    let bucket;
-    const wantLeg = Math.random() < 0.25;
-    if (wantLeg && legLeft.length > 0) {
-      bucket = legLeft;
-    } else if (epicLeft.length > 0) {
-      bucket = epicLeft;
-    } else if (legLeft.length > 0) {
-      bucket = legLeft;
-    } else {
-      break;
-    }
-    const idx = Math.floor(Math.random() * bucket.length);
-    picked.push(bucket.splice(idx, 1)[0]);
+  const mine = (grade) => (UNITS_BY_GRADE[grade] || []).filter((u) => u.side === myFaction);
+  let pool;
+  if (tier === 'silver') pool = mine('rare');
+  else if (tier === 'gold') pool = mine('epic');
+  else {
+    const enemyGold = UNIT_MAP[myFaction === 'cat' ? 'dog_golden_retriever' : 'cat_calico_gold'];
+    pool = [...mine('legendary'), enemyGold].filter(Boolean);
   }
-  return picked;
+  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+  return { tier, choices: shuffled.slice(0, count) };
 }
 
 export function getUnitsByFaction(faction) {
