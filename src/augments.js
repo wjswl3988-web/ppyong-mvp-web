@@ -1,6 +1,9 @@
 /**
  * augments.js — Stage 2 (Quest 2-3) 체감이 확실한 초기 증강 6종 정의 및 랜덤 추첨 유틸
  */
+// 증강 시스템 on/off. false 이면 웨이브 클리어 때 증강 선택 화면이 뜨지 않고 바로 다음 웨이브로 넘어갑니다.
+export const ENABLE_AUGMENTS = false;
+
 export const AUGMENTS = [
   {
     id: 'split3',

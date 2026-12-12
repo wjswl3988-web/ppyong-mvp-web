@@ -6,7 +6,7 @@ import { RhythmEngine } from './rhythm.js';
 import { EffectsManager } from './effects.js';
 import { HeroDuo } from './heroes.js';
 import { Renderer } from './renderer.js';
-import { AUGMENT_MAP, rollRandomAugments } from './augments.js';
+import { AUGMENT_MAP, rollRandomAugments, ENABLE_AUGMENTS } from './augments.js';
 import {
   GRADES,
   UNIT_MAP,
@@ -376,6 +376,14 @@ export class Game {
     const supporterBonus = this.unitManager.getSupporterWaveGold();
 
     this.gold += baseReward + defenseBonus + supporterBonus.gold;
+
+    // 증강 시스템 비활성화: 보상만 지급하고 바로 다음 웨이브 시작
+    if (!ENABLE_AUGMENTS) {
+      const total = baseReward + defenseBonus + supporterBonus.gold;
+      this._showBossBanner(`WAVE ${this.wave} CLEAR!  +${total} G`, 'down', 2.0);
+      this._startNextWave();
+      return;
+    }
 
     this.state = 'augment_pick';
     this.pendingAugmentId = null;
