@@ -789,8 +789,10 @@ html, body {
 /* 선택된 유닛 정보 + 판매(25G 환급) 바 */
 .unit-info-bar {
   position: absolute;
-  left: 16px;
-  bottom: 18px;
+  left: 12px;
+  top: 12px; /* 연속 소환 중 판매 버튼 오클릭 방지: 소환 버튼(하단)과 멀리 위로 */
+  max-width: 40%;
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 10px;
