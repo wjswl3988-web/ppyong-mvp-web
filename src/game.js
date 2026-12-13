@@ -30,6 +30,11 @@ export class Game {
     this.SUMMON_COST = 50;
     this.KILL_GOLD = 5;
     this.BOSS_KILL_GOLD = 200;
+    this.MAX_WAVE = 40;
+    this.BOSS_INTERVAL = 10;
+    this.BOSS_TIME_LIMIT = 60; // 보스 웨이브 타임어택(초)
+    this.gameOverReason = '';
+    this.victory = false;
     this.WAVE_BASE_REWARD = 100;
     this.WAVE_CLEAR_MAX_BONUS = 50;
     this.REROLL_COST = 30;
@@ -136,7 +141,16 @@ export class Game {
       this.gold += this.BOSS_KILL_GOLD;
       this.effects.spawnExplosion(pt.x, pt.y, 120);
       this.effects.spawnFloatingText(pt.x, pt.y - 24, `+${this.BOSS_KILL_GOLD}G!`, '#fde047', 16);
+      if (this.wave >= this.MAX_WAVE) {
+        // 최종(40웨이브) 보스 처치 = 승리
+        this.victory = true;
+        this.state = 'gameover';
+        this._syncHud();
+        return;
+      }
       this._showBossBanner(`BOSS DOWN! +${this.BOSS_KILL_GOLD} G · 보스 보상!`, 'down', 2.6);
+      // 보스 처치 시 웨이브 타이머 종료 → 보상 선택이 끝나면 바로 다음 웨이브
+      this.waveTimer = 0;
       // 보스(10/20/30웨이브) 처치 직후 등급 확률 3지선다 팝업 (리롤 없음)
       this._openMercenaryDraft();
     } else {
@@ -443,7 +457,8 @@ export class Game {
     this.pendingAugmentId = null;
     this.enemyManager.setWave(this.wave);
 
-    if (this.wave % 10 === 0) {
+    if (this.wave % this.BOSS_INTERVAL === 0) {
+      this.waveTimer = this.BOSS_TIME_LIMIT;
       this.enemyManager.spawnBoss(this.track);
       this._showBossBanner(`WARNING! WAVE ${this.wave} BOSS 등장!`, 'spawn', 2.5);
     }
@@ -711,7 +726,7 @@ export class Game {
     this.ui.btnGotoBoss.addEventListener('click', () => {
       if (this.state === 'gameover') return;
       this.wave = 10;
-      this.waveTimer = this.WAVE_DURATION;
+      this.waveTimer = this.BOSS_TIME_LIMIT;
       this.pendingAugmentId = null;
       this.enemyManager.setWave(10);
       this.enemyManager.spawnBoss(this.track);
@@ -901,7 +916,13 @@ export class Game {
 
         this._checkGameOver();
         if (this.state === 'running' && this.waveTimer <= 0) {
-          this._triggerWaveClear();
+          if (this.enemyManager.enemies.some((e) => e.isBoss)) {
+            // 보스 60초 타임어택 실패
+            this.gameOverReason = `보스 타임어택 실패! (${this.BOSS_TIME_LIMIT}초 안에 처치하지 못했습니다)`;
+            this.state = 'gameover';
+          } else {
+            this._triggerWaveClear();
+          }
         }
 
         this._syncHud();
@@ -916,6 +937,8 @@ export class Game {
   }
 
   _resetMatchState() {
+    this.gameOverReason = '';
+    this.victory = false;
     this.enemyManager.reset();
     this.unitManager.reset(this.track);
     this.projectileManager.reset();
@@ -957,7 +980,8 @@ export class Game {
     const count = this.enemyManager.count;
     this.ui.enemyCountValue.textContent = `${count} / ${this.ENEMY_LIMIT}`;
     this.ui.goldValue.textContent = `${this.gold} G`;
-    this.ui.waveValue.textContent = `WAVE ${this.wave} · ${this.waveTimer.toFixed(1)}s`;
+    const bossAlive = this.enemyManager.enemies.some((e) => e.isBoss);
+    this.ui.waveValue.textContent = `WAVE ${this.wave} · ${bossAlive ? 'BOSS ' : ''}${this.waveTimer.toFixed(1)}s`;
 
     this.ui.enemyCountCard.classList.remove('warn', 'danger');
     if (count >= 45) this.ui.enemyCountCard.classList.add('danger');
@@ -1053,7 +1077,11 @@ export class Game {
 
     this.ui.gameoverOverlay.classList.toggle('hidden', !isGameOver);
     if (isGameOver) {
-      this.ui.gameoverReason.textContent = `트랙 적 수 한도 초과! (${count} / ${this.ENEMY_LIMIT})`;
+      const title = this.ui.gameoverOverlay.querySelector('.gameover-title');
+      if (title) title.textContent = this.victory ? 'VICTORY!' : 'GAME OVER';
+      this.ui.gameoverReason.textContent = this.victory
+        ? `🎉 ${this.MAX_WAVE}웨이브 최종 보스를 처치했습니다!`
+        : (this.gameOverReason || `트랙 적 수 한도 초과! (${count} / ${this.ENEMY_LIMIT})`);
       this.ui.statWave.textContent = `WAVE ${this.wave}`;
       this.ui.statKills.textContent = `${this.totalKills} 마리`;
       this.ui.statGold.textContent = `${this.gold} G`;

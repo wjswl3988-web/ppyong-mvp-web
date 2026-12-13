@@ -100,7 +100,6 @@ export const UNIT_ROSTER = [
   def('cat_cheese', '치즈냥이', 'common', 'cat', '명중 시 미세 넉백'),
   def('cat_munchkin', '먼치킨', 'common', 'cat', '빠른 연타 (3타마다 출혈)', { fireInterval: 0.46, damage: 18 }),
   def('cat_scottish', '스코티시폴드', 'common', 'cat', '타격 시 2초간 받는 피해 +5% 표식'),
-  def('cat_siamese', '샴 고양이', 'common', 'cat', PENDING),
 
   // 희귀 (5종)
   def('cat_tuxedo_gun', '턱시도(007 보급 생선총)', 'rare', 'cat', '4발마다 보라색 저격탄 (현재 체력 8% 추가 피해)', { damage: 48 }),
@@ -141,7 +140,6 @@ export const UNIT_ROSTER = [
   def('dog_bulldog', '프렌치불독', 'common', 'dog', '불도저 박치기로 전방 좁은 범위 동시 타격'),
   def('dog_dachshund', '닥스훈트', 'common', 'dog', '긴 사거리 찌르기, 3타마다 방어 무시 피해', { rangeMult: 1.25 }),
   def('dog_corgi', '웰시코기', 'common', 'dog', '엉덩이 돌진 후 공속 2초간 +10%'),
-  def('dog_poodle', '푸들', 'common', 'dog', '핑크 음파 링, 주변 아군 공속 2초간 +12%'),
 
   // 희귀 (5종)
   def('dog_sigor_gun', '시고르자브종(서부 낡은 뼈총)', 'rare', 'dog', '회전 뼈다귀 투척, 최대 3마리 도탄', { damage: 46, fireInterval: 0.52 }),
@@ -243,7 +241,7 @@ export const RECIPES = [
       { id: 'cat_savannah_base', count: 1 },
       { id: 'cat_tuxedo', count: 1 },
       { id: 'cat_cheese', count: 1 },
-      { id: 'cat_siamese', count: 1 },
+      { id: 'cat_munchkin', count: 1 },
     ],
   },
   {
@@ -299,7 +297,7 @@ export const RECIPES = [
       { id: 'dog_baekgu', count: 1 },
       { id: 'dog_sigor', count: 1 },
       { id: 'dog_bulldog', count: 1 },
-      { id: 'dog_poodle', count: 1 },
+      { id: 'dog_dachshund', count: 1 },
     ],
   },
   {
@@ -501,7 +499,7 @@ export const RECIPES = [
     ingredients: [
       { id: 'cat_tuxedo', count: 1 },
       { id: 'cat_cheese', count: 1 },
-      { id: 'cat_siamese', count: 1 },
+      { id: 'cat_munchkin', count: 1 },
     ],
   },
   {
@@ -539,7 +537,7 @@ export const RECIPES = [
     ingredients: [
       { id: 'dog_bulldog', count: 1 },
       { id: 'dog_sigor', count: 1 },
-      { id: 'dog_poodle', count: 1 },
+      { id: 'dog_dachshund', count: 1 },
     ],
   },
   {
