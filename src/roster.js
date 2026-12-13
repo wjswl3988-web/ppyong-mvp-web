@@ -145,7 +145,7 @@ export const UNIT_ROSTER = [
 
   // 희귀 (5종)
   def('dog_sigor_gun', '시고르자브종(서부 낡은 뼈총)', 'rare', 'dog', '회전 뼈다귀 투척, 최대 3마리 도탄', { damage: 46, fireInterval: 0.52 }),
-  def('dog_corgi_baker', '웰시코기(제빵사·골드)', 'rare', 'dog', '인접 공속 +25%, 웨이브 +15G, 10타마다 인접 아군 치명타 +15%', { isGoldSupporter: true, damage: 28 }),
+  def('dog_corgi_baker', '웰시코기(제빵사·골드)', 'rare', 'dog', '오븐: 10초 굽기 → 10초 효과 반복. 크루아상 50% 인접 공속+30% / 황금 25% 즉시 +15G / 탄 25% 본인 공격력 ×1.5', { damage: 28 }),
   def('dog_bulldog_boxer', '프렌치불독(복서)', 'rare', 'dog', '어퍼컷 충격파로 15% 확률로 1초 기절', { damage: 50 }),
   def('dog_baby_husky', '아기 허스키', 'rare', 'dog', '눈덩이 투척, 2.5초간 이속 -25%'),
   def('dog_shiba', '시바견', 'rare', 'dog', '드릴 회전 태클, 경로 적 방어력 -8 감소'),

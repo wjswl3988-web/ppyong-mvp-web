@@ -893,6 +893,10 @@ export class Game {
             },
           },
         );
+        for (const d of this.unitManager.takeBakerGold(this.track)) {
+          this.gold += d.amount;
+          this.effects.spawnFloatingText(d.x, d.y - 24, `🥐 황금 크루아상 +${d.amount}G`, '#fde047', 12);
+        }
         this.enemyManager.removeDeadEnemies();
 
         this._checkGameOver();
@@ -1010,7 +1014,12 @@ export class Game {
         : '';
       const buffStr = u.adjacentSupporterStacks > 0 ? ` · 공속+${u.adjacentSupporterStacks * 25}%` : '';
       const genStr = u.generalSpeedBonus > 0 ? ' · 대장군(공속+25%·치피+30%)' : '';
-      const supStr = u.isGoldSupporter ? ` · 웨이브+${u.stack * 15}G` : '';
+      let supStr = u.isGoldSupporter ? ` · 웨이브+${u.stack * 15}G` : '';
+      if (u.defId === 'dog_corgi_baker') {
+        const left = Math.max(0, Math.ceil(10 - u.ovenTimer));
+        const breadName = { NORMAL: '크루아상(인접 공속+30%)', GOLDEN: '황금 크루아상(+15G)', BURNT: '탄 크루아상(공격력×1.5)' }[u.currentBread];
+        supStr = u.ovenState === 'BAKING' ? ` · 🥐 굽는 중 ${left}s` : ` · ${breadName} ${left}s`;
+      }
 
       this.ui.unitInfoText.textContent =
         `[${g.label}] ${u.name} x${u.stack}${buffStr}${genStr}${supStr}${augStr} | ${u.skillDesc}`;

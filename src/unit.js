@@ -42,6 +42,7 @@ export class Unit {
     this.maxStack = def.maxStack;
     this._stack = Math.max(1, Math.min(def.maxStack, stack));
     this.damage = def.damage;
+    this.baseDamage = def.damage;
     this.fireInterval = def.fireInterval;
     this.rangeMult = def.rangeMult ?? 1.0;
     this.isGoldSupporter = def.isGoldSupporter;
@@ -62,6 +63,12 @@ export class Unit {
     this.augments = augments.slice(0, MAX_UNIT_AUGMENTS);
     this.members = [];
     this._syncMembers();
+
+    // 웰시코기 제빵사 오븐: 'BAKING'(10초 굽기) → 'BUFF_ACTIVE'(10초 효과) 반복
+    this.ovenState = 'BAKING';
+    this.ovenTimer = 0;
+    this.currentBread = null; // 'NORMAL' | 'GOLDEN' | 'BURNT'
+    this.pendingGold = 0;
 
     this.quakeCooldown = 4.0;
     this.aimAngle = Math.PI;
@@ -343,7 +350,41 @@ export class Unit {
     }
   }
 
+  /** 제빵사 오븐 타이머: 굽기 완료 시 빵 결정, 효과 종료 시 즉시 다음 빵 굽기 */
+  _updateOven(dt, slot, track) {
+    this.ovenTimer += dt;
+    if (this.ovenState === 'BAKING' && this.ovenTimer >= 10.0) {
+      this.ovenTimer = 0;
+      this.ovenState = 'BUFF_ACTIVE';
+      const roll = Math.random();
+      if (roll < 0.5) {
+        // 그냥 크루아상: 인접 아군 공속 +30% (10초)
+        this.currentBread = 'NORMAL';
+        for (const s of track.slots) {
+          if (!s.unit || s.unit === this) continue;
+          if (Math.abs(s.row - slot.row) + Math.abs(s.col - slot.col) !== 1) continue;
+          s.unit.tempSpeedBonus = Math.max(s.unit.tempSpeedBonus, 0.3);
+          s.unit.tempSpeedTimer = Math.max(s.unit.tempSpeedTimer, 10.0);
+        }
+      } else if (roll < 0.75) {
+        // 황금 크루아상: 즉시 +15G
+        this.currentBread = 'GOLDEN';
+        this.pendingGold += 15;
+      } else {
+        // 탄 크루아상: 본인 공격력 ×1.5 (10초)
+        this.currentBread = 'BURNT';
+        this.damage = Math.round(this.baseDamage * 1.5);
+      }
+    } else if (this.ovenState === 'BUFF_ACTIVE' && this.ovenTimer >= 10.0) {
+      this.ovenTimer = 0;
+      this.ovenState = 'BAKING';
+      this.currentBread = null;
+      this.damage = this.baseDamage;
+    }
+  }
+
   update(dt, slot, baseRange, enemies, track, projectileManager, rhythm, effects, onEnemyKilled) {
+    if (this.defId === 'dog_corgi_baker') this._updateOven(dt, slot, track);
     if (this.recoil > 0) this.recoil = Math.max(0, this.recoil - dt * 7);
     if (this.tempSpeedTimer > 0) {
       this.tempSpeedTimer = Math.max(0, this.tempSpeedTimer - dt);
@@ -694,6 +735,19 @@ export class UnitManager {
         }
       }
     }
+  }
+
+  /** 제빵사 황금 크루아상 골드 수거 (매 프레임 game.js 에서 호출) */
+  takeBakerGold(track) {
+    const drops = [];
+    for (const u of this.units) {
+      if (u.pendingGold > 0) {
+        const slot = track.getSlotById(u.slotId);
+        drops.push({ amount: u.pendingGold, x: slot?.cx ?? 0, y: slot?.cy ?? 0 });
+        u.pendingGold = 0;
+      }
+    }
+    return drops;
   }
 
   getSupporterWaveGold() {

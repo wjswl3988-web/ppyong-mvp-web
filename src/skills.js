@@ -215,12 +215,6 @@ export function applyUnitSkillOnHit({
       _ricochetHits(hitX, hitY, target, 2, dmg * 0.72, '#fde047', enemies, track, effects, onEnemyKilled, unit);
       break;
 
-    case 'dog_corgi_baker':
-      if (unit.hitCounter % 10 === 0 && onAdjCritPulse) {
-        onAdjCritPulse(unit, 0.15, 4.0);
-      }
-      break;
-
     case 'dog_bulldog_boxer':
       if (Math.random() < 0.15) {
         target.applyStun(1.0);
