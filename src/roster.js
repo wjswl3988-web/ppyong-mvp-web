@@ -104,7 +104,7 @@ export const UNIT_ROSTER = [
 
   // 희귀 (5종)
   def('cat_tuxedo_gun', '턱시도(007 보급 생선총)', 'rare', 'cat', '4발마다 보라색 저격탄 (현재 체력 8% 추가 피해)', { damage: 48 }),
-  def('cat_scottish_fisher', '스코티시(낚시꾼·골드)', 'rare', 'cat', '인접 공속 +25%, 웨이브 +15G, 타격 시 5% +5G', { isGoldSupporter: true, damage: 28 }),
+  def('cat_scottish_fisher', '스코티시(낚시꾼·골드)', 'rare', 'cat', '낚시: 10초 낚기 → 10초 효과 반복. 물고기 50% 인접 공속+30% / 금 물고기 25% 즉시 +15G / 뼈만 남은 물고기 25% 본인 공격력 ×1.5', { damage: 28 }),
   def('cat_exotic_boxer', '엑조틱(복서)', 'rare', 'cat', '15% 확률로 1초 기절', { damage: 50 }),
   def('cat_bengal', '벵갈', 'rare', 'cat', '25% 확률로 2배 치명타 도약 공격', { damage: 46, fireInterval: 0.52 }),
   def('cat_rusblue', '러시안블루', 'rare', 'cat', '냉기 탄환 적중 시 2.5초간 이속 -25%'),

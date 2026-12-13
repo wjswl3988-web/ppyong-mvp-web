@@ -76,12 +76,6 @@ export function applyUnitSkillOnHit({
       }
       break;
 
-    case 'cat_scottish_fisher':
-      if (Math.random() < 0.05 && onBonusGold) {
-        onBonusGold(5, hitX, hitY);
-      }
-      break;
-
     case 'cat_exotic_boxer':
       if (Math.random() < 0.15) {
         target.applyStun(1.0);

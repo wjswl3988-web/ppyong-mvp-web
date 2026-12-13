@@ -895,7 +895,7 @@ export class Game {
         );
         for (const d of this.unitManager.takeBakerGold(this.track)) {
           this.gold += d.amount;
-          this.effects.spawnFloatingText(d.x, d.y - 24, `🥐 황금 크루아상 +${d.amount}G`, '#fde047', 12);
+          this.effects.spawnFloatingText(d.x, d.y - 24, `${d.fish ? '🐟 금 물고기' : '🥐 황금 크루아상'} +${d.amount}G`, '#fde047', 12);
         }
         this.enemyManager.removeDeadEnemies();
 
@@ -1015,10 +1015,15 @@ export class Game {
       const buffStr = u.adjacentSupporterStacks > 0 ? ` · 공속+${u.adjacentSupporterStacks * 25}%` : '';
       const genStr = u.generalSpeedBonus > 0 ? ' · 대장군(공속+25%·치피+30%)' : '';
       let supStr = u.isGoldSupporter ? ` · 웨이브+${u.stack * 15}G` : '';
-      if (u.defId === 'dog_corgi_baker') {
+      if (u.defId === 'dog_corgi_baker' || u.defId === 'cat_scottish_fisher') {
+        const fish = u.defId === 'cat_scottish_fisher';
         const left = Math.max(0, Math.ceil(10 - u.ovenTimer));
-        const breadName = { NORMAL: '크루아상(인접 공속+30%)', GOLDEN: '황금 크루아상(+15G)', BURNT: '탄 크루아상(공격력×1.5)' }[u.currentBread];
-        supStr = u.ovenState === 'BAKING' ? ` · 🥐 굽는 중 ${left}s` : ` · ${breadName} ${left}s`;
+        const names = fish
+          ? { NORMAL: '물고기(인접 공속+30%)', GOLDEN: '금 물고기(+15G)', BURNT: '뼈만 남은 물고기(공격력×1.5)' }
+          : { NORMAL: '크루아상(인접 공속+30%)', GOLDEN: '황금 크루아상(+15G)', BURNT: '탄 크루아상(공격력×1.5)' };
+        supStr = u.ovenState === 'BAKING'
+          ? ` · ${fish ? '🎣 낚시 중' : '🥐 굽는 중'} ${left}s`
+          : ` · ${names[u.currentBread]} ${left}s`;
       }
 
       this.ui.unitInfoText.textContent =
