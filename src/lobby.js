@@ -107,13 +107,14 @@ export function initLobby({ onStart }) {
       ${usedIn.length ? `<p class="lb-rec">➡️ 재료로 쓰이는 곳: ${usedIn.map(esc).join(', ')}</p>` : ''}
     </div></div>`;
   }
-  function treeNode(id, count, depth) {
+  function treeNode(id, count, depth, path, openSet, allOpen) {
     const u = UNIT_ROSTER.find((x) => x.id === id);
     const rec = depth < 6 ? RECIPES.find((r) => r.resultId === id) : null;
     const gc = u ? GRADES[u.grade].color : '#888';
-    let h = `<div class="tr-node"><button class="tr-card ${rec ? 'has' : 'leaf'}" data-tree="${id}" style="--gc:${gc}">${count > 1 ? `<i class="tr-n">×${count}</i>` : ''}<img src="${u ? u.spritePath : ''}" alt=""><span>${esc((u ? u.name : id).replace(/\(.*\)/, '').trim())}</span></button>`;
-    if (rec) {
-      h += '<div class="tr-kids">' + rec.ingredients.map((i) => `<div class="tr-kid">${treeNode(i.id, i.count, depth + 1)}</div>`).join('') + '</div>';
+    const isOpen = rec && (allOpen || openSet.has(path));
+    let h = `<div class="tr-node"><button class="tr-card ${rec ? 'has' : 'leaf'}" ${rec ? `data-path="${path}"` : ''} style="--gc:${gc}">${count > 1 ? `<i class="tr-n">×${count}</i>` : ''}<img src="${u ? u.spritePath : ''}" alt=""><span>${esc((u ? u.name : id).replace(/\(.*\)/, '').trim())}</span>${rec ? `<b class="tr-t">${isOpen ? '−' : '+'}</b>` : ''}</button>`;
+    if (isOpen) {
+      h += '<div class="tr-kids">' + rec.ingredients.map((i, k) => `<div class="tr-kid">${treeNode(i.id, i.count, depth + 1, path + '.' + k, openSet, allOpen)}</div>`).join('') + '</div>';
     }
     return h + '</div>';
   }
@@ -123,13 +124,39 @@ export function initLobby({ onStart }) {
     const hasRec = RECIPES.some((r) => r.resultId === id);
     openModal('🌳 ' + u.name.replace(/\(.*\)/, '').trim(),
       `<button class="lb-back" id="lb-tree-back">← 도감으로</button>${unitDetail(id)}
-       <h4 class="lb-grade">조합 트리 <small>${hasRec ? '위 → 아래로 재료' : '기본 유닛'}</small></h4>
-       <div class="tr-scroll"><div class="tr-root">${treeNode(id, 1, 0)}</div></div>
-       <p class="lb-hint">재료를 누르면 그 유닛의 트리로 이동해요</p>`, 'tall');
+       <h4 class="lb-grade">조합 트리 <small>${hasRec ? '＋ 카드를 누르면 재료가 펼쳐져요' : '기본 유닛이에요'}</small></h4>
+       ${hasRec ? '<div class="tr-ctl"><button id="tr-all">전체 펼치기</button><button id="tr-one">처음 상태로</button></div>' : ''}
+       <div class="tr-scroll"><div class="tr-root"></div></div>`, 'tall');
+    const openSet = new Set(['r']);
+    let allOpen = false;
     const sc = modalBody.querySelector('.tr-scroll');
-    if (sc) sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2;
+    const root = modalBody.querySelector('.tr-root');
+    function render(center) {
+      const left = sc.scrollLeft;
+      root.innerHTML = treeNode(id, 1, 0, 'r', openSet, allOpen);
+      sc.scrollLeft = center ? (sc.scrollWidth - sc.clientWidth) / 2 : left;
+      root.querySelectorAll('[data-path]').forEach((b) => b.addEventListener('click', () => {
+        const pth = b.dataset.path;
+        if (allOpen) { /* unused */ }
+        if (openSet.has(pth)) openSet.delete(pth); else openSet.add(pth);
+        render(false);
+      }));
+    }
+    // 전체 펼침 상태에서 개별 접기를 하려면 현재 열린 경로를 모두 set에 담는다
+    function collectAll() {
+      openSet.clear();
+      (function walk(cid, depth, pth) {
+        const rec = depth < 6 ? RECIPES.find((r) => r.resultId === cid) : null;
+        if (!rec) return;
+        openSet.add(pth);
+        rec.ingredients.forEach((i, k) => walk(i.id, depth + 1, pth + '.' + k));
+      })(id, 0, 'r');
+    }
+    render(true);
     $('lb-tree-back').addEventListener('click', () => openCodex(u.side || side, 'codex', id));
-    modalBody.querySelectorAll('[data-tree]').forEach((b) => b.addEventListener('click', () => openTree(b.dataset.tree, side)));
+    const all = $('tr-all'), one = $('tr-one');
+    if (all) all.addEventListener('click', () => { collectAll(); render(true); });
+    if (one) one.addEventListener('click', () => { openSet.clear(); openSet.add('r'); render(true); });
   }
   const helpHtml = `
     <div class="lb-help">

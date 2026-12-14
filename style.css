@@ -1516,3 +1516,9 @@ body.debug .debug-panel { display: flex; }
 .tr-card img { width: 38px; height: 38px; object-fit: contain; }
 .tr-card span { font-size: 9.5px; font-weight: 700; line-height: 1.15; text-align: center; word-break: keep-all; }
 .tr-n { position: absolute; top: -7px; right: -5px; background: #ffd34d; color: #3a2656; font-style: normal; font-weight: 900; font-size: 11px; padding: 0 5px; border-radius: 9px; }
+
+.tr-t { position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); width: 18px; height: 18px; line-height: 16px; text-align: center; border-radius: 50%; background: #ffd34d; color: #3a2656; font-size: 14px; font-weight: 900; }
+.tr-ctl { display: flex; gap: 8px; margin-bottom: 4px; }
+.tr-ctl button { flex: 1; padding: 8px 4px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; font-weight: 700; font-size: 12.5px; cursor: pointer; }
+.tr-card.has { margin-bottom: 6px; }
+.tr-card.has { padding-bottom: 12px; margin-bottom: 8px; }
