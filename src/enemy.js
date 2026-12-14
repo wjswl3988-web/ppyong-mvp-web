@@ -10,8 +10,10 @@
  * - 받는 피해 증가 표식(vulnTimer, vulnBonus) & 현상수배(wantedBounty: 처치 시 +50G)
  */
 export class Enemy {
-  constructor(id, { distance = 0, speed = 120, radius = 11, maxHp = 100, armor = 10, isBoss = false } = {}) {
+  constructor(id, { distance = 0, speed = 120, radius = 11, maxHp = 100, armor = 10, isBoss = false, kind = 'mouse', bonusGold = 0 } = {}) {
     this.id = id;
+    this.kind = kind; // mouse(태엽 쥐) / vacuum(로봇청소기) / snack(황금 간식·보너스) / bath(거품 괴물·보스)
+    this.bonusGold = bonusGold;
     this.distance = distance;
     this.speed = speed;
     this.radius = radius;
@@ -261,13 +263,19 @@ export class EnemyManager {
 
   spawnOne(track, distanceOffset = 0) {
     const startDist = track.normalizeDistance(distanceOffset);
+    // 황금 간식(보너스) 4%: 조금 빠르고 약하지만 처치 시 +10G / 나머지는 태엽 쥐 60% · 로봇청소기 40% (능력치 동일)
+    const roll = Math.random();
+    const isSnack = roll < 0.04;
+    const kind = isSnack ? 'snack' : (roll < 0.64 ? 'mouse' : 'vacuum');
     const enemy = new Enemy(this._nextId++, {
       distance: startDist,
-      speed: this.baseSpeed + (this.wave - 1) * 4,
-      radius: 11,
-      maxHp: this.currentMaxHp,
+      speed: (this.baseSpeed + (this.wave - 1) * 4) * (isSnack ? 1.3 : 1),
+      radius: kind === 'vacuum' ? 13 : 11,
+      maxHp: Math.round(this.currentMaxHp * (isSnack ? 0.6 : 1)),
       armor: 8 + this.wave * 2,
       isBoss: false,
+      kind,
+      bonusGold: isSnack ? 10 : 0,
     });
     this.enemies.push(enemy);
     return enemy;
@@ -282,6 +290,7 @@ export class EnemyManager {
       maxHp: bossHp,
       armor: 32 + this.wave * 4,
       isBoss: true,
+      kind: 'bath',
     });
     this.enemies.push(boss);
     return boss;

@@ -137,6 +137,11 @@ export class Game {
       this.effects.spawnFloatingText(pt.x, pt.y - 30, `현상금 +${enemy.wantedBounty}G!`, '#facc15', 13);
     }
 
+    if (enemy.bonusGold > 0) {
+      this.gold += enemy.bonusGold;
+      this.effects.spawnFloatingText(pt.x, pt.y - 30, `황금 간식! +${enemy.bonusGold}G`, '#facc15', 13);
+    }
+
     if (enemy.isBoss) {
       this.gold += this.BOSS_KILL_GOLD;
       this.effects.spawnExplosion(pt.x, pt.y, 120);

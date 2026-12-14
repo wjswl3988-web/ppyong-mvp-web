@@ -17,6 +17,17 @@ export class Renderer {
     this.width = 0;
     this.height = 0;
     this.dpr = 1;
+    this._mobImgs = {};
+  }
+
+  _mobSprite(kind) {
+    let im = this._mobImgs[kind];
+    if (!im) {
+      im = new Image();
+      im.src = `./assets/mobs/mob_${kind === 'bath' ? 'bath_boss' : kind === 'snack' ? 'golden_snack' : kind}.png`;
+      this._mobImgs[kind] = im;
+    }
+    return im.complete && im.naturalWidth > 0 ? im : null;
   }
 
   resize(width, height) {
@@ -1012,6 +1023,23 @@ export class Renderer {
         ctx.restore();
       }
 
+      const mobImg = this._mobSprite(enemy.kind || 'mouse');
+      if (mobImg) {
+        const h = enemy.radius * (enemy.isBoss ? 3.0 : 3.3);
+        const w = h * (mobImg.naturalWidth / mobImg.naturalHeight);
+        const bob = Math.sin((enemy.distance + enemy.id * 13) * 0.09) * 1.5;
+        ctx.save();
+        ctx.translate(pt.x, pt.y + bob);
+        ctx.fillStyle = 'rgba(20, 8, 0, 0.3)';
+        ctx.beginPath();
+        ctx.ellipse(0, h * 0.4, w * 0.36, h * 0.1, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (Math.cos(pt.angle) < -0.1) ctx.scale(-1, 1);
+        if (isFlashing) ctx.filter = 'brightness(2.4)';
+        else if (enemy.isSlowed) ctx.filter = 'hue-rotate(160deg) saturate(1.4)';
+        ctx.drawImage(mobImg, -w / 2, -h / 2, w, h);
+        ctx.restore();
+      } else {
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, enemy.radius, 0, Math.PI * 2);
       if (isFlashing) ctx.fillStyle = '#ffffff';
@@ -1029,6 +1057,7 @@ export class Renderer {
                 ? '#38bdf8'
                 : (enemy.isBoss ? '#fde047' : (enemy.knockbackTrailTimer > 0 ? '#fde047' : '#24141d'))));
       ctx.stroke();
+      }
 
       // 상태이상 시각 표시 (빙결 얼음 블록 / 기절 별 / 방깎 보라 링 / 출혈 점 / 현상수배)
       if (enemy.isFrozen) {
@@ -1068,7 +1097,7 @@ export class Renderer {
         ctx.fillText('WANTED', pt.x, pt.y + enemy.radius + 11);
       }
 
-      if (!isFlashing) {
+      if (!isFlashing && !mobImg) {
         ctx.beginPath();
         ctx.arc(pt.x - enemy.radius * 0.3, pt.y - enemy.radius * 0.3, enemy.radius * 0.24, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
