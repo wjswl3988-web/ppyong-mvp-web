@@ -781,6 +781,7 @@ export class Game {
       ) {
         return;
       }
+      try { this.canvas.setPointerCapture(e.pointerId); } catch (_) { /* noop */ }
       const pt = this._getCanvasPoint(e.clientX, e.clientY);
       const slot = this.track.getSlotAtPoint(pt.x, pt.y);
 

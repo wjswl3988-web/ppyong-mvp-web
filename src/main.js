@@ -65,6 +65,7 @@ const ui = {
 };
 
 const game = new Game({ canvas, ui });
+if (new URLSearchParams(location.search).has("dbg")) window.__game = game;
 
 // 화면 크기에 캔버스를 맞춤 (폰 회전/주소창 변화/HUD 줄바꿈에도 대응)
 function handleResize() {

@@ -499,96 +499,67 @@ export class Renderer {
     const equipPulse = 0.5 + 0.5 * Math.sin(elapsedTime * 8);
     const dragSrcId = dragState?.active ? dragState.fromSlotId : null;
 
-    // 1패스: 슬롯 배경 및 등급별 테두리
+    // 1패스: 바닥 표시 (방석/카드 없이 땅에 서 있는 느낌: 발밑 그림자 + 등급색 링)
     for (const slot of track.slots) {
-      const r = Math.min(10, slot.size * 0.16);
-      const { x, y, size, unit } = slot;
+      const { size, unit } = slot;
       const isHovered = slot.id === hoveredSlotId;
       const isSelected = slot.id === selectedSlotId;
       const isEquipTarget = isEquipMode && unit && unit.canEquipAugment;
       const isDragTarget = dragSrcId !== null && dragSrcId !== slot.id && isHovered;
+      const ex = slot.cx;
+      const ey = slot.cy + size * 0.33;
+      const rx = size * 0.4;
+      const ry = size * 0.145;
+      const ell = (k = 1) => { ctx.beginPath(); ctx.ellipse(ex, ey, rx * k, ry * k, 0, 0, Math.PI * 2); };
 
-      this._drawCushion(ctx, x, y, size, r, isHovered && !isEquipMode, Boolean(unit));
-      ctx.beginPath();
-      ctx.roundRect(x, y, size, size, r + 4);
-      if (isDragTarget) {
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.32)';
-      } else if (isEquipTarget) {
-        ctx.fillStyle = isHovered
-          ? 'rgba(250, 204, 21, 0.34)'
-          : `rgba(56, 189, 248, ${0.18 + equipPulse * 0.16})`;
-      } else if (unit) {
-        ctx.fillStyle = GRADES[unit.grade].bg;
-      } else if (isHovered) {
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
-      } else {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0)';
+      if (!unit) {
+        // 빈 자리: 바닥에 옅은 그림자 + 작은 +
+        ell();
+        ctx.fillStyle = isDragTarget ? 'rgba(56, 189, 248, 0.35)' : (isHovered && !isEquipMode ? 'rgba(125, 211, 252, 0.28)' : 'rgba(40, 20, 6, 0.13)');
+        ctx.fill();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = isDragTarget || (isHovered && !isEquipMode) ? '#7dd3fc' : 'rgba(255, 240, 215, 0.32)';
+        ctx.lineWidth = isDragTarget ? 2.4 : 1.4;
+        ell();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        continue;
       }
+
+      // 발밑 그림자
+      ell();
+      ctx.fillStyle = 'rgba(30, 14, 0, 0.30)';
       ctx.fill();
-
-      // 테두리 색상 (등급별: 일반 회색 / 희귀 파랑 / 영웅 보라 / 전설 주황 / 신화 금색·무지개 / 초월 적황금 오라)
-      if (unit) {
-        ctx.setLineDash([]);
-        if (isDragTarget) {
-          ctx.strokeStyle = '#7dd3fc';
-          ctx.lineWidth = 3;
-        } else if (isEquipTarget) {
-          ctx.strokeStyle = isHovered ? '#fde047' : `rgba(253, 224, 71, ${0.55 + equipPulse * 0.45})`;
-          ctx.lineWidth = 2.8;
-        } else if (unit.grade === 'transcendent') {
-          const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 5.2);
-          ctx.save();
+      // 링 색
+      let ring = GRADES[unit.grade].color;
+      let lw = unit.grade === 'legendary' ? 2.6 : 2;
+      if (isDragTarget) { ring = '#7dd3fc'; lw = 3; }
+      else if (isEquipTarget) { ring = isHovered ? '#fde047' : `rgba(253, 224, 71, ${0.55 + equipPulse * 0.45})`; lw = 2.8; }
+      else if (isSelected) { ring = '#ffffff'; lw = 3; }
+      ctx.save();
+      if (!isDragTarget && !isEquipTarget && (unit.grade === 'transcendent' || unit.grade === 'mythic')) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 5.2);
+        const shift = (elapsedTime * 0.7) % 1;
+        const grad = ctx.createLinearGradient(ex - rx, ey, ex + rx, ey);
+        if (unit.grade === 'transcendent') {
+          grad.addColorStop(0, '#facc15'); grad.addColorStop((0.35 + shift) % 1, '#ff3b30'); grad.addColorStop((0.7 + shift) % 1, '#fbbf24'); grad.addColorStop(1, '#ef4444');
           ctx.shadowColor = '#ff3b30';
-          ctx.shadowBlur = 14 + pulse * 10;
-          const grad = ctx.createLinearGradient(x, y, x + size, y + size);
-          const shift = (elapsedTime * 0.85) % 1;
-          grad.addColorStop(0, '#facc15');
-          grad.addColorStop((0.35 + shift) % 1, '#ff3b30');
-          grad.addColorStop((0.70 + shift) % 1, '#fbbf24');
-          grad.addColorStop(1, '#ef4444');
-          ctx.strokeStyle = grad;
-          ctx.lineWidth = isSelected ? 4.2 : 3.4;
-          ctx.stroke();
-          // 바깥쪽 맥동 황금-적색 오라 링
-          ctx.beginPath();
-          ctx.roundRect(x - 3 - pulse * 2, y - 3 - pulse * 2, size + 6 + pulse * 4, size + 6 + pulse * 4, r + 3);
-          ctx.strokeStyle = `rgba(250, 204, 21, ${0.35 + pulse * 0.45})`;
-          ctx.lineWidth = 1.8;
-          ctx.stroke();
-          ctx.restore();
-          ctx.beginPath();
-          ctx.roundRect(x, y, size, size, r);
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 1.4;
-        } else if (unit.grade === 'mythic') {
-          const grad = ctx.createLinearGradient(x, y, x + size, y + size);
-          const shift = (elapsedTime * 0.6) % 1;
-          grad.addColorStop(0, '#facc15');
-          grad.addColorStop((0.33 + shift) % 1, '#38bdf8');
-          grad.addColorStop((0.66 + shift) % 1, '#f472b6');
-          grad.addColorStop(1, '#facc15');
-          ctx.strokeStyle = grad;
-          ctx.lineWidth = isSelected ? 3.5 : 2.8;
         } else {
-          ctx.strokeStyle = isSelected ? '#ffffff' : GRADES[unit.grade].color;
-          ctx.lineWidth = isSelected ? 3 : (unit.grade === 'legendary' ? 2.6 : 2);
+          grad.addColorStop(0, '#facc15'); grad.addColorStop((0.33 + shift) % 1, '#38bdf8'); grad.addColorStop((0.66 + shift) % 1, '#f472b6'); grad.addColorStop(1, '#facc15');
+          ctx.shadowColor = '#facc15';
         }
+        ctx.shadowBlur = 10 + pulse * 8;
+        ctx.strokeStyle = isSelected ? '#ffffff' : grad;
+        ctx.lineWidth = isSelected ? 3.6 : 3;
       } else {
-        ctx.setLineDash([]);
-        ctx.strokeStyle = isDragTarget ? '#7dd3fc' : (isHovered && !isEquipMode ? '#7dd3fc' : 'rgba(110, 50, 46, 0.55)');
-        ctx.lineWidth = isDragTarget ? 2.5 : 1.4;
+        ctx.strokeStyle = ring;
+        ctx.lineWidth = lw;
       }
+      ell(1.04);
       ctx.stroke();
-      ctx.setLineDash([]);
-
-      // 빈 슬롯 번호
-      if (!unit && size >= 34) {
-        ctx.fillStyle = 'rgba(110, 50, 46, 0.55)';
-        ctx.font = `600 ${size < 48 ? 9 : 10}px sans-serif`;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillText(`S${slot.id + 1}`, x + 5, y + 4);
-      }
+      ctx.restore();
+      if (isDragTarget) { ell(); ctx.fillStyle = 'rgba(56, 189, 248, 0.28)'; ctx.fill(); }
+      else if (isEquipTarget) { ell(); ctx.fillStyle = `rgba(250, 204, 21, ${0.16 + equipPulse * 0.16})`; ctx.fill(); }
     }
 
     // 2패스: 골드 서포터 초록 버프 연결선
@@ -602,8 +573,8 @@ export class Renderer {
       if (!unit) {
         const cross = Math.min(8, size * 0.14);
         ctx.strokeStyle = isHovered && !isEquipMode
-          ? 'rgba(125, 211, 252, 0.75)'
-          : 'rgba(255, 244, 235, 0.75)';
+          ? 'rgba(125, 211, 252, 0.8)'
+          : 'rgba(255, 244, 235, 0.45)';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(slot.cx - cross, slot.cy);
@@ -626,7 +597,7 @@ export class Renderer {
         ctx.strokeStyle = '#fde047';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(x + 2, y + 2, size - 4, size - 4, 8);
+        ctx.ellipse(slot.cx, slot.cy + size * 0.33, size * 0.44, size * 0.17, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -637,7 +608,7 @@ export class Renderer {
         ctx.strokeStyle = `rgba(250, 204, 21, ${0.4 + p * 0.55})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(x + 2, y + 2, size - 4, size - 4, 7);
+        ctx.ellipse(slot.cx, slot.cy + size * 0.33, size * 0.46, size * 0.18, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
 
