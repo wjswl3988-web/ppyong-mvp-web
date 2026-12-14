@@ -1,4 +1,5 @@
 import { Game } from './game.js';
+import { UNIT_ROSTER } from './roster.js';
 
 const canvas = document.getElementById('game-canvas');
 const stageWrap = canvas.parentElement;
@@ -64,28 +65,52 @@ const ui = {
 
 const game = new Game({ canvas, ui });
 
-// 타이틀 화면: 누르면 진영 선택으로 넘어감
-const titleOverlay = document.getElementById('title-overlay');
-if (titleOverlay) {
-  let started = false;
-  const leaveTitle = () => {
-    if (started) return;
-    started = true;
-    titleOverlay.classList.add('leaving');
-    setTimeout(() => titleOverlay.classList.add('gone'), 480);
+// 로딩(스플래시) 화면: 게임 이미지를 실제로 불러오고, 끝나면 자동으로 넘어감
+(() => {
+  const overlay = document.getElementById('title-overlay');
+  if (!overlay) return;
+  const fill = document.getElementById('title-bar-fill');
+  const label = document.getElementById('title-load-text');
+  const urls = [
+    ...UNIT_ROSTER.map((u) => u.spritePath),
+    ...['mouse', 'vacuum', 'bath_boss', 'golden_snack'].map((k) => `./assets/mobs/mob_${k}.png`),
+  ];
+  const total = urls.length;
+  let done = 0;
+  let finished = false;
+  const startedAt = performance.now();
+  const MIN_MS = 1800; // 일러스트를 보여줄 최소 시간
+  const MAX_MS = 9000; // 너무 오래 걸리면 그냥 진행
+
+  const setProgress = (r) => {
+    const pct = Math.round(Math.min(1, r) * 100);
+    if (fill) fill.style.width = `${pct}%`;
+    if (label) label.textContent = pct >= 100 ? '준비 완료!' : `불러오는 중… ${pct}%`;
   };
-  titleOverlay.addEventListener('click', leaveTitle);
-  window.addEventListener('keydown', (e) => { if (!started && (e.key === 'Enter' || e.key === ' ')) leaveTitle(); });
-}
-
-function handleResize() {
-  const rect = stageWrap.getBoundingClientRect();
-  game.resize(rect.width, rect.height);
-}
-
-window.addEventListener('resize', handleResize);
-handleResize();
-game.start();
+  const leave = () => {
+    if (finished) return;
+    finished = true;
+    setProgress(1);
+    overlay.classList.add('leaving');
+    setTimeout(() => overlay.classList.add('gone'), 520);
+  };
+  const tick = () => {
+    const timeR = Math.min(1, (performance.now() - startedAt) / MIN_MS);
+    const loadR = total ? done / total : 1;
+    const shown = Math.min(loadR, timeR);
+    setProgress(shown);
+    if (shown >= 1) setTimeout(leave, 250);
+    else if (performance.now() - startedAt > MAX_MS) leave();
+    else requestAnimationFrame(tick);
+  };
+  const one = (src) => new Promise((res) => {
+    const im = new Image();
+    im.onload = im.onerror = () => { done += 1; res(); };
+    im.src = src;
+  });
+  urls.forEach(one);
+  requestAnimationFrame(tick);
+})();
 
 // 디버그 패널 숨김 토글: 코인 카드를 5번 연속 탭
 (() => {
