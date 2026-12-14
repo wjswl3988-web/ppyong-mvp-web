@@ -1315,43 +1315,62 @@ html, body {
   box-shadow: 0 0 16px rgba(255, 59, 48, 0.45), inset 0 0 12px rgba(250, 204, 21, 0.22);
 }
 
-/* ===== 타이틀 화면 ===== */
+/* ===== 타이틀 화면 (일러스트 꽉 채우기) ===== */
 .title-overlay {
   position: fixed;
   inset: 0;
   z-index: 200;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 14px 16px;
-  background: radial-gradient(ellipse at 50% 30%, #8a6a46 0%, #5a3f27 55%, #2e1f12 100%);
+  overflow: hidden;
+  background: linear-gradient(to bottom, #a98558 0%, #6b4e33 45%, #2e1f12 100%);
   cursor: pointer;
   transition: opacity 0.45s ease, transform 0.45s ease;
 }
 .title-overlay.leaving { opacity: 0; transform: scale(1.04); pointer-events: none; }
 .title-overlay.gone { display: none; }
+
+.title-bg { display: none; }
+
+/* 세로/정사각형 화면: 그림은 화면 폭 100%, 아래쪽은 흐린 배경으로 부드럽게 이어짐 */
 .title-hero {
-  position: relative;
-  width: min(100%, 980px, calc((100vh - 230px) * 1.79));
-  aspect-ratio: 1376 / 768;
-  flex: 0 0 auto;
-  border-radius: 20px;
-  overflow: hidden;
-  border: 3px solid #f6e6c4;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 66vh;
+  -webkit-mask-image: linear-gradient(to bottom, #000 76%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 76%, transparent 100%);
 }
 .title-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: 57% 40%;
   display: block;
-  animation: titleBreath 5s ease-in-out infinite;
+  animation: titleBreath 6s ease-in-out infinite;
   transform-origin: 50% 85%;
 }
-@keyframes titleBreath { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.025); } }
+@keyframes titleBreath { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+
+.title-scrim { position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(46, 31, 18, 0) 40%, rgba(46, 31, 18, 0.55) 100%); }
+
+.title-ui {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: 58vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+  text-align: center;
+}
+
 .title-zzz {
+  display: none;
   position: absolute;
   left: 55%;
   top: 60%;
@@ -1362,19 +1381,21 @@ html, body {
   animation: zzzFloat 3.2s ease-in infinite;
   pointer-events: none;
 }
-.title-zzz.z1 { font-size: clamp(14px, 2.6vw, 28px); animation-delay: 0s; }
-.title-zzz.z2 { font-size: clamp(11px, 2vw, 22px); animation-delay: 1.05s; left: 57%; }
-.title-zzz.z3 { font-size: clamp(9px, 1.6vw, 17px); animation-delay: 2.1s; left: 59%; }
+.title-zzz.z1 { font-size: clamp(14px, 3.4vw, 28px); animation-delay: 0s; }
+.title-zzz.z2 { font-size: clamp(11px, 2.6vw, 22px); animation-delay: 1.05s; left: 57%; }
+.title-zzz.z3 { font-size: clamp(9px, 2vw, 17px); animation-delay: 2.1s; left: 59%; }
 @keyframes zzzFloat {
   0% { opacity: 0; transform: translate(0, 0) rotate(-8deg); }
   20% { opacity: 1; }
   100% { opacity: 0; transform: translate(26px, -48px) rotate(10deg); }
 }
+
 .title-logo {
-  margin: 4px 0 0;
-  font-size: clamp(30px, 6vw, 56px);
+  margin: 0;
+  font-size: clamp(34px, 11vw, 60px);
   font-weight: 900;
   letter-spacing: 1px;
+  line-height: 1.1;
   color: #fff4d6;
   -webkit-text-stroke: 2px #3b2414;
   paint-order: stroke fill;
@@ -1382,8 +1403,8 @@ html, body {
 }
 .title-logo .tl-cat { color: #ffb4a8; }
 .title-logo .tl-dog { color: #9ccdf5; }
-.title-logo .tl-vs { font-size: 0.55em; color: #fde68a; }
-.title-sub { margin: 0; color: #f1dfbd; font-size: clamp(12px, 2.2vw, 15px); text-align: center; }
+.title-logo .tl-vs { font-size: 0.5em; color: #fde68a; }
+.title-sub { margin: 0; color: #fff1d0; font-size: clamp(13px, 3.4vw, 16px); line-height: 1.5; text-shadow: 0 2px 6px rgba(30, 14, 0, 0.8); }
 .title-start {
   margin-top: 6px;
   padding: 14px 54px;
@@ -1399,14 +1420,38 @@ html, body {
 }
 .title-start:active { transform: translateY(3px); box-shadow: 0 2px 0 #3b2414; }
 @keyframes startPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
-.title-hint { margin: 0; font-size: 11px; color: rgba(241, 223, 189, 0.6); }
+.title-hint { margin: 0; font-size: 11px; color: rgba(255, 241, 208, 0.7); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+
+/* 가로 화면: 그림이 화면 전체를 꽉 채우고, 글자는 왼쪽 햇살 자리에 얹음 */
+@media (min-aspect-ratio: 13/10) {
+  .title-hero { inset: 0; height: auto; -webkit-mask-image: none; mask-image: none; }
+  .title-img { object-position: 60% 50%; }
+  .title-scrim { background: linear-gradient(90deg, rgba(46, 24, 8, 0.78) 0%, rgba(46, 24, 8, 0.5) 30%, rgba(46, 24, 8, 0) 52%); }
+  .title-ui {
+    top: 0;
+    right: auto;
+    width: min(38%, 440px);
+    align-items: flex-start;
+    text-align: left;
+    padding: 20px 0 20px max(24px, 4vw);
+    gap: 10px;
+  }
+  .title-logo { display: flex; flex-direction: column; align-items: flex-start; font-size: clamp(34px, 6.2vw, 72px); }
+  .title-logo .tl-vs { font-size: 0.42em; margin-left: 6px; }
+  .title-sub { font-size: clamp(12px, 1.5vw, 16px); }
+  .title-start { padding: 12px 40px; font-size: clamp(16px, 2vw, 20px); }
+}
+@media (min-aspect-ratio: 13/10) and (max-height: 520px) {
+  .title-logo { font-size: clamp(26px, 8vh, 44px); }
+  .title-ui { gap: 6px; }
+  .title-hint { display: none; }
+}
 
 /* ===== 📱 휴대폰 게임 모드 ===== */
 html, body { touch-action: manipulation; overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); box-sizing: border-box; }
 .summon-action-wrap { bottom: calc(14px + env(safe-area-inset-bottom)); }
 .summon-btn { min-height: 52px; min-width: 190px; font-size: 17px; }
-.title-overlay { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
 
 /* 디버그 버튼은 평소엔 숨김 (코인 카드를 5번 연속 탭하면 토글, PC 넓은 화면은 기본 표시) */
 .debug-panel { display: none; }
