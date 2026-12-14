@@ -667,6 +667,8 @@ export class Renderer {
         let sy = 1;
         let poseOffsetY = 0;
         let poseTilt = 0;
+        let lungeX = 0;
+        let lungeY = 0;
         if (!fiveSheet) {
           if (fsm.state === COMBAT_STATE.ALERT) {
             poseOffsetY = -3;
@@ -687,13 +689,48 @@ export class Renderer {
             sx = 1 + k * 0.14;
             sy = 1 - k * 0.08;
             poseOffsetY = -k * 2;
+            // 공격 돌진: 타겟 방향으로 휙 찌르기
+            lungeX = Math.cos(fsm.aimAngle) * k * size * 0.1;
+            lungeY = Math.sin(fsm.aimAngle) * k * size * 0.1;
+            poseTilt = Math.cos(fsm.aimAngle) * k * 0.09;
+          } else {
+            // 대기: 숨쉬기 (몸이 부드럽게 늘었다 줄었다 + 살짝 들썩)
+            const ph = elapsedTime * 2.3 + slot.id * 0.9 + m * 0.7;
+            const br = Math.sin(ph);
+            sy = 1 + br * 0.028;
+            sx = 1 - br * 0.018;
+            poseOffsetY = -br * 0.9;
           }
+        }
+
+        // 등장 팝: 소환·합성 직후 통통 튀며 커지는 연출
+        if (unit.popStart == null) unit.popStart = elapsedTime;
+        const popT = (elapsedTime - unit.popStart) / 0.42;
+        let popScale = 1;
+        if (popT < 1) {
+          const c1 = 2.2;
+          const t1 = popT - 1;
+          popScale = Math.max(0.05, 1 + (c1 + 1) * t1 * t1 * t1 + c1 * t1 * t1);
         }
 
         const facingRight = Math.cos(fsm.aimAngle) > 0.1;
 
         ctx.save();
-        ctx.translate(mx, my + bounceY + poseOffsetY);
+        ctx.translate(mx + lungeX, my + bounceY + poseOffsetY + lungeY);
+        if (popScale !== 1) ctx.scale(popScale, popScale);
+
+        // 고등급 오라: 발밑에서 은은하게 맥동하는 후광
+        if (!fiveSheet && (unit.grade === 'legendary' || unit.grade === 'mythic' || unit.grade === 'transcendent')) {
+          const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 2.6 + m);
+          const gr = ctx.createRadialGradient(0, size * 0.05, size * 0.05, 0, size * 0.05, size * (0.42 + pulse * 0.06));
+          const col = unit.grade === 'transcendent' ? '255, 59, 48' : (unit.grade === 'mythic' ? '250, 204, 21' : '251, 146, 60');
+          gr.addColorStop(0, `rgba(${col}, ${0.28 + pulse * 0.12})`);
+          gr.addColorStop(1, `rgba(${col}, 0)`);
+          ctx.fillStyle = gr;
+          ctx.beginPath();
+          ctx.arc(0, size * 0.05, size * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         if (unit.defId === 'cross_tagteam_champ') {
           // 무패의 태그팀 챔피언: 치즈냥이(챔피언 복서) + 프렌치불독(챔피언 복서) 2인 태그팀 나란히 렌더링
@@ -1035,7 +1072,8 @@ export class Renderer {
         ctx.ellipse(0, h * 0.4, w * 0.36, h * 0.1, 0, 0, Math.PI * 2);
         ctx.fill();
         if (Math.cos(pt.angle) < -0.1) ctx.scale(-1, 1);
-        if (isFlashing) ctx.filter = 'brightness(2.4)';
+        if (isFlashing) ctx.scale(1.16, 0.86);
+        if (isFlashing) ctx.filter = 'brightness(1.7)';
         else if (enemy.isSlowed) ctx.filter = 'hue-rotate(160deg) saturate(1.4)';
         ctx.drawImage(mobImg, -w / 2, -h / 2, w, h);
         ctx.restore();

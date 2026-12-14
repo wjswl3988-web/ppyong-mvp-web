@@ -80,6 +80,7 @@ export class Unit {
   }
 
   set stack(val) {
+    if (val > (this._stack || 0)) this.popStart = null; // 마리 수가 늘면 등장 팝 다시 재생
     this._stack = Math.max(0, Math.min(this.maxStack, val));
     this._syncMembers();
   }
