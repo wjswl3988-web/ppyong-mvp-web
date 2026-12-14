@@ -52,42 +52,102 @@ export function applyUnitSkillOnHit({
   }
 
   switch (unit.defId) {
+    case 'cat_cheese_mafia':
+      target.applyArmorShred(10, 3.0);
+      break;
+    case 'dog_pomeranian_student':
+      target.applyVulnerability(0.08, 3.0);
+      break;
+    case 'cat_persian_scholar':
+      target.applyVulnerability(0.08, 3.0);
+      break;
+    case 'dog_corgi_baker':
+      _forEnemiesInRadius(hitX, hitY, 44, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+      });
+      if (onBonusGold && Math.random() < 0.12) onBonusGold(2, hitX, hitY);
+      break;
+    case 'cat_scottish_fisher':
+      _forEnemiesInRadius(hitX, hitY, 44, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+      });
+      if (onBonusGold && Math.random() < 0.12) onBonusGold(2, hitX, hitY);
+      break;
+    case 'dog_bichon_wrestler':
+      _forEnemiesInRadius(hitX, hitY, 44, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+      });
+      break;
+    case 'dog_poodle_pirate':
+      _forEnemiesInRadius(hitX, hitY, 44, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+      });
+      break;
+    case 'cat_american_curl_wrestler':
+      _forEnemiesInRadius(hitX, hitY, 44, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+      });
+      break;
+    case 'cat_siamese_cleaner':
+      _forEnemiesInRadius(hitX, hitY, 44, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+      });
+      break;
+    case 'dog_dachshund_jiangshi':
+      break;
+    case 'dog_bichon':
+      _forEnemiesInRadius(hitX, hitY, 44, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+      });
+      break;
+    case 'dog_pomeranian':
+      break;
+    case 'cat_american_curl':
+      break;
+    case 'cat_siamese':
+      break;
     // ===== 🐱 냥아치 파 (22종) =====
     case 'cat_tuxedo':
-      if (unit.hitCounter % 2 === 0) critChance += 0.20;
       break;
-
     case 'cat_cheese':
-      target.applyKnockback(14);
       break;
-
     case 'cat_munchkin':
-      if (unit.hitCounter % 3 === 0) target.applyBleed(1, 3.5);
       break;
-
     case 'cat_scottish':
-      target.applyVulnerability(0.05, 2.0);
+      _forEnemiesInRadius(hitX, hitY, 44, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+      });
       break;
-
     case 'cat_tuxedo_gun':
-      if (unit.hitCounter % 4 === 0) {
-        dmg += target.hp * 0.08;
-        extraTag = { text: 'SNIPE!', color: '#c084fc' };
-      }
       break;
-
     case 'cat_exotic_boxer':
-      if (Math.random() < 0.15) {
-        target.applyStun(1.0);
-        extraTag = { text: 'STUN', color: '#fde047' };
-      }
       break;
-
     case 'cat_bengal':
-      critChance += 0.25;
-      critMult = 2.0;
       break;
-
     case 'cat_rusblue':
       target.applySlow(0.25, 2.5);
       break;
@@ -105,9 +165,7 @@ export function applyUnitSkillOnHit({
       break;
 
     case 'cat_persian':
-      if (target.isBoss) dmg *= 1.30;
       break;
-
     case 'cat_sphynx_shaman':
       _forEnemiesInRadius(hitX, hitY, 64, enemies, track, (e) => {
         e.applyArmorShred(20, 4.0);
@@ -181,10 +239,12 @@ export function applyUnitSkillOnHit({
 
     // ===== 🐶 개야치 파 (20종) =====
     case 'dog_sigor':
-      critChance += 0.15;
       break;
-
     case 'dog_bulldog':
+      break;
+    case 'dog_dachshund':
+      break;
+    case 'dog_corgi':
       _forEnemiesInRadius(hitX, hitY, 44, enemies, track, (e) => {
         if (e !== target) {
           const k = e.takeDamage(dmg * 0.6);
@@ -192,30 +252,10 @@ export function applyUnitSkillOnHit({
         }
       });
       break;
-
-    case 'dog_dachshund':
-      if (unit.hitCounter % 3 === 0) {
-        ignoreArmorRatio = 1.0;
-        extraTag = { text: 'TRUE', color: '#38bdf8' };
-      }
-      break;
-
-    case 'dog_corgi':
-      unit.tempSpeedTimer = 2.0;
-      unit.tempSpeedBonus = Math.max(unit.tempSpeedBonus || 0, 0.10);
-      break;
-
     case 'dog_sigor_gun':
-      _ricochetHits(hitX, hitY, target, 2, dmg * 0.72, '#fde047', enemies, track, effects, onEnemyKilled, unit);
       break;
-
     case 'dog_bulldog_boxer':
-      if (Math.random() < 0.15) {
-        target.applyStun(1.0);
-        extraTag = { text: 'STUN', color: '#fde047' };
-      }
       break;
-
     case 'dog_baby_husky':
       target.applySlow(0.25, 2.5);
       break;
@@ -225,9 +265,7 @@ export function applyUnitSkillOnHit({
       break;
 
     case 'dog_poodle':
-      if (onAllySpeedPulse) onAllySpeedPulse(unit, 0.12, 2.0);
       break;
-
     case 'dog_bulldog_champ':
       _forEnemiesInRadius(hitX, hitY, 64, enemies, track, (e) => {
         e.applyStun(1.3);

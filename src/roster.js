@@ -96,24 +96,24 @@ const PENDING = '고유 스킬 준비 중 (등급 기본 공격)';
 export const UNIT_ROSTER = [
   // ===== 🐱 냥아치 파 (44종) =====
   // 일반 (7종)
-  def('cat_tuxedo', '턱시도', 'common', 'cat', '2회 타격마다 치명타율 +20%'),
-  def('cat_cheese', '치즈냥이', 'common', 'cat', '명중 시 미세 넉백'),
-  def('cat_munchkin', '먼치킨', 'common', 'cat', '빠른 연타 (3타마다 출혈)', { fireInterval: 0.46, damage: 18 }),
-  def('cat_scottish', '스코티시폴드', 'common', 'cat', '타격 시 2초간 받는 피해 +5% 표식'),
-  def('cat_persian', '페르시안', 'common', 'cat', '보스 대상 피해 +30%'),
-  def('cat_siamese', '샴 고양이', 'common', 'cat', PENDING),
-  def('cat_american_curl', '아메리칸 컬', 'common', 'cat', PENDING),
+  def('cat_tuxedo', '턱시도', 'common', 'cat', '깔끔한 단일공격'),
+  def('cat_cheese', '치즈냥이', 'common', 'cat', '묵직한 단일공격 (피해 ↑, 조금 느림)', { damage: 32, fireInterval: 0.80 }),
+  def('cat_munchkin', '먼치킨', 'common', 'cat', '짧은 보폭으로 빠른 단일공격', { fireInterval: 0.46, damage: 18 }),
+  def('cat_scottish', '스코티시폴드', 'common', 'cat', '좁은 범위공격'),
+  def('cat_persian', '페르시안', 'common', 'cat', '차분한 단일공격'),
+  def('cat_siamese', '샴 고양이', 'common', 'cat', '날카로운 단일공격'),
+  def('cat_american_curl', '아메리칸 컬', 'common', 'cat', '단단한 단일공격'),
 
   // 희귀 (9종)
-  def('cat_tuxedo_gun', '턱시도(007 보급 생선총)', 'rare', 'cat', '4발마다 보라색 저격탄 (현재 체력 8% 추가 피해)', { damage: 48 }),
-  def('cat_scottish_fisher', '스코티시(낚시꾼·골드)', 'rare', 'cat', '낚시: 10초 낚기 → 10초 효과 반복. 물고기 50% 인접 공속+30% / 금 물고기 25% 즉시 +15G / 뼈만 남은 물고기 25% 본인 공격력 ×1.5', { damage: 28 }),
-  def('cat_exotic_boxer', '엑조틱(복서)', 'rare', 'cat', '15% 확률로 1초 기절', { damage: 50 }),
-  def('cat_bengal', '벵갈', 'rare', 'cat', '25% 확률로 2배 치명타 도약 공격', { damage: 46, fireInterval: 0.52 }),
-  def('cat_rusblue', '러시안블루', 'rare', 'cat', '냉기 탄환 적중 시 2.5초간 이속 -25%'),
-  def('cat_siamese_cleaner', '샴 고양이(해적 청소부)', 'rare', 'cat', PENDING),
-  def('cat_american_curl_wrestler', '아메리칸 컬(레슬러)', 'rare', 'cat', PENDING),
-  def('cat_persian_scholar', '페르시안(안경 모범생)', 'rare', 'cat', PENDING),
-  def('cat_cheese_mafia', '치즈냥이(마피아 갱스터)', 'rare', 'cat', PENDING),
+  def('cat_tuxedo_gun', '턱시도(007 보급 생선총)', 'rare', 'cat', '단일공격', { damage: 48 }),
+  def('cat_scottish_fisher', '스코티시(낚시꾼·골드)', 'rare', 'cat', '좁은 범위공격 + 소량 재화 수급', { damage: 28 }),
+  def('cat_exotic_boxer', '엑조틱(복서)', 'rare', 'cat', '묵직한 단일공격', { damage: 62, fireInterval: 0.70 }),
+  def('cat_bengal', '벵갈', 'rare', 'cat', '빠른 단일공격', { damage: 36, fireInterval: 0.44 }),
+  def('cat_rusblue', '러시안블루', 'rare', 'cat', '단일공격 + 이속 감소'),
+  def('cat_siamese_cleaner', '샴 고양이(해적 청소부)', 'rare', 'cat', '좁은 범위공격'),
+  def('cat_american_curl_wrestler', '아메리칸 컬(레슬러)', 'rare', 'cat', '좁은 범위공격'),
+  def('cat_persian_scholar', '페르시안(안경 모범생)', 'rare', 'cat', '단일공격 + 마깎(받는 피해 증가)'),
+  def('cat_cheese_mafia', '치즈냥이(마피아 갱스터)', 'rare', 'cat', '단일공격 + 방깎'),
 
   // 영웅 (10종)
   def('cat_tuxedo_007', '턱시도(007 비밀요원·신규)', 'epic', 'cat', '4발마다 보스 최대 체력 15% 저격 + 체력 20% 이하 즉사', { damage: 90, fireInterval: 0.46 }),
@@ -153,24 +153,24 @@ export const UNIT_ROSTER = [
 
   // ===== 🐶 개야치 파 (44종) =====
   // 일반 (7종)
-  def('dog_sigor', '시고르자브종', 'common', 'dog', '15% 확률로 치명타'),
-  def('dog_dachshund', '닥스훈트', 'common', 'dog', '긴 사거리 찌르기, 3타마다 방어 무시 피해', { rangeMult: 1.25 }),
-  def('dog_bulldog', '프렌치불독', 'common', 'dog', '불도저 박치기로 전방 좁은 범위 동시 타격'),
-  def('dog_corgi', '웰시코기', 'common', 'dog', '엉덩이 돌진 후 공속 2초간 +10%'),
-  def('dog_pomeranian', '포메라니안', 'common', 'dog', PENDING),
-  def('dog_bichon', '비숑(기본)', 'common', 'dog', PENDING),
-  def('dog_poodle', '푸들', 'common', 'dog', '핑크 음파 링, 주변 아군 공속 2초간 +12%'),
+  def('dog_sigor', '시고르자브종', 'common', 'dog', '거친 단일공격'),
+  def('dog_dachshund', '닥스훈트', 'common', 'dog', '낮은 자세로 빠른 단일공격', { fireInterval: 0.50, damage: 20 }),
+  def('dog_bulldog', '프렌치불독', 'common', 'dog', '묵직한 단일공격 (피해 ↑, 조금 느림)', { damage: 32, fireInterval: 0.80 }),
+  def('dog_corgi', '웰시코기', 'common', 'dog', '좁은 범위공격'),
+  def('dog_pomeranian', '포메라니안', 'common', 'dog', '앙칼진 단일공격'),
+  def('dog_bichon', '비숑(기본)', 'common', 'dog', '좁은 범위공격'),
+  def('dog_poodle', '푸들', 'common', 'dog', '경쾌한 단일공격'),
 
   // 희귀 (9종)
-  def('dog_sigor_gun', '시고르자브종(서부 낡은 뼈총)', 'rare', 'dog', '회전 뼈다귀 투척, 최대 3마리 도탄', { damage: 46, fireInterval: 0.52 }),
-  def('dog_corgi_baker', '웰시코기(제빵사·골드)', 'rare', 'dog', '오븐: 10초 굽기 → 10초 효과 반복. 크루아상 50% 인접 공속+30% / 황금 25% 즉시 +15G / 탄 25% 본인 공격력 ×1.5', { damage: 28 }),
-  def('dog_bulldog_boxer', '프렌치불독(복서)', 'rare', 'dog', '어퍼컷 충격파로 15% 확률로 1초 기절', { damage: 50 }),
-  def('dog_baby_husky', '아기 허스키', 'rare', 'dog', '눈덩이 투척, 2.5초간 이속 -25%'),
-  def('dog_shiba', '시바견', 'rare', 'dog', '드릴 회전 태클, 경로 적 방어력 -8 감소'),
-  def('dog_poodle_pirate', '푸들(꼬마 해적)', 'rare', 'dog', PENDING),
-  def('dog_bichon_wrestler', '비숑(레슬러)', 'rare', 'dog', PENDING),
-  def('dog_pomeranian_student', '포메라니안(책가방 학생)', 'rare', 'dog', PENDING),
-  def('dog_dachshund_jiangshi', '닥스훈트(강시)', 'rare', 'dog', PENDING),
+  def('dog_sigor_gun', '시고르자브종(서부 낡은 뼈총)', 'rare', 'dog', '단일공격', { damage: 46, fireInterval: 0.52 }),
+  def('dog_corgi_baker', '웰시코기(제빵사·골드)', 'rare', 'dog', '좁은 범위공격 + 소량 재화 수급', { damage: 28 }),
+  def('dog_bulldog_boxer', '프렌치불독(복서)', 'rare', 'dog', '묵직한 단일공격', { damage: 62, fireInterval: 0.70 }),
+  def('dog_baby_husky', '아기 허스키', 'rare', 'dog', '단일공격 + 이속 감소'),
+  def('dog_shiba', '시바견', 'rare', 'dog', '단일공격 + 방깎'),
+  def('dog_poodle_pirate', '푸들(꼬마 해적)', 'rare', 'dog', '좁은 범위공격'),
+  def('dog_bichon_wrestler', '비숑(레슬러)', 'rare', 'dog', '좁은 범위공격'),
+  def('dog_pomeranian_student', '포메라니안(책가방 학생)', 'rare', 'dog', '단일공격 + 마깎(받는 피해 증가)'),
+  def('dog_dachshund_jiangshi', '닥스훈트(강시)', 'rare', 'dog', '빠른 단일공격', { damage: 36, fireInterval: 0.44 }),
 
   // 영웅 (10종)
   def('dog_sigor_sheriff', '시고르자브종(서부 보안관·신규)', 'epic', 'dog', '7연쇄 초고속 도탄 + 보스 현상수배(받는 피해 +30%, 처치 시 +50G)', { damage: 90, fireInterval: 0.44 }),
