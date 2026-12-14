@@ -86,3 +86,22 @@ function handleResize() {
 window.addEventListener('resize', handleResize);
 handleResize();
 game.start();
+
+// 디버그 패널 숨김 토글: 코인 카드를 5번 연속 탭
+(() => {
+  const card = document.getElementById('gold-value')?.closest('.hud-card') || document.getElementById('gold-value');
+  if (!card) return;
+  let taps = 0;
+  let timer = null;
+  card.addEventListener('click', () => {
+    taps += 1;
+    clearTimeout(timer);
+    timer = setTimeout(() => { taps = 0; }, 900);
+    if (taps >= 5) {
+      taps = 0;
+      const wide = window.matchMedia('(min-width: 900px) and (hover: hover)').matches;
+      if (wide) document.body.classList.toggle('debug-off');
+      else document.body.classList.toggle('debug');
+    }
+  });
+})();

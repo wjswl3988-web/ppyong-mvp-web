@@ -10,6 +10,7 @@ export class LoopTrack {
     this.cy = 0;
     this.width = 620;
     this.height = 380;
+    this.portrait = false;
     this.cornerRadius = 52;
     this.laneWidth = 42;
 
@@ -25,6 +26,8 @@ export class LoopTrack {
 
   updateLayout(canvasWidth, canvasHeight) {
     const isNarrow = canvasWidth < 560;
+    // 세로 화면(폰): 슬롯을 3열 x 6행으로 세워서 칸을 크게
+    this.portrait = canvasWidth / canvasHeight < 0.85;
     const padX = Math.max(20, canvasWidth * 0.055);
     // 트랙 상단 중앙 주인공 듀오(냥아치 & 개야치) 대기 공간 확보
     const padYTop = Math.max(54, canvasHeight * 0.095);
@@ -33,11 +36,11 @@ export class LoopTrack {
     const availW = Math.max(260, canvasWidth - padX * 2);
     const availH = Math.max(220, canvasHeight - padYTop - padYBottom);
 
-    const aspect = isNarrow ? 1.36 : 1.62;
+    const aspect = this.portrait ? 0.7 : (isNarrow ? 1.36 : 1.62);
     let w = Math.min(availW, 860);
     let h = w / aspect;
     if (h > availH) {
-      h = Math.min(availH, 540);
+      h = Math.min(availH, this.portrait ? 900 : 540);
       w = Math.min(availW, h * aspect);
     }
 
@@ -62,15 +65,15 @@ export class LoopTrack {
    * 구간별 요격을 위한 기본 유닛 사거리
    */
   getDefaultUnitRange() {
-    return Math.round(Math.max(this.width, this.height) * 0.305);
+    return Math.round(Math.max(this.width, this.height) * (this.portrait ? 0.27 : 0.305));
   }
 
   /**
    * 트랙 내부 여백을 최소화해 6x3(18칸) 슬롯을 꽉 차게 배치
    */
   _buildInnerSlots() {
-    const cols = 6;
-    const rows = 3;
+    const cols = this.portrait ? 3 : 6;
+    const rows = this.portrait ? 6 : 3;
 
     const innerMarginX = this.laneWidth * 0.5 + 10;
     const innerMarginTop = this.laneWidth * 0.5 + 10;

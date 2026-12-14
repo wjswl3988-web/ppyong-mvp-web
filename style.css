@@ -1400,3 +1400,22 @@ html, body {
 .title-start:active { transform: translateY(3px); box-shadow: 0 2px 0 #3b2414; }
 @keyframes startPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 .title-hint { margin: 0; font-size: 11px; color: rgba(241, 223, 189, 0.6); }
+
+/* ===== 📱 휴대폰 게임 모드 ===== */
+html, body { touch-action: manipulation; overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); box-sizing: border-box; }
+.summon-action-wrap { bottom: calc(14px + env(safe-area-inset-bottom)); }
+.summon-btn { min-height: 52px; min-width: 190px; font-size: 17px; }
+.title-overlay { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+
+/* 디버그 버튼은 평소엔 숨김 (코인 카드를 5번 연속 탭하면 토글, PC 넓은 화면은 기본 표시) */
+.debug-panel { display: none; }
+body.debug .debug-panel { display: flex; }
+@media (min-width: 900px) and (hover: hover) { body:not(.debug-off) .debug-panel { display: flex; } }
+@media (max-width: 600px) {
+  .summon-btn { min-width: 230px; }
+  .unit-info-bar { top: auto; left: 10px; right: 10px; max-width: none; bottom: calc(80px + env(safe-area-inset-bottom)); justify-content: center; }
+  body.debug .debug-panel { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .craft-ready-bar { bottom: calc(128px + env(safe-area-inset-bottom)); flex-direction: column; align-items: center; gap: 5px; }
+  .craft-ready-btn { font-size: 12px; padding: 5px 12px 5px 6px; }
+}
