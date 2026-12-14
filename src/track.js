@@ -31,7 +31,9 @@ export class LoopTrack {
     const padX = Math.max(20, canvasWidth * 0.055);
     // 트랙 상단 중앙 주인공 듀오(냥아치 & 개야치) 대기 공간 확보
     const padYTop = Math.max(54, canvasHeight * 0.095);
-    const padYBottom = Math.max(90, canvasHeight * 0.155);
+    // 낮은 가로 화면(눕힌 폰): 소환 버튼을 옆으로 빼고 맵을 최대한 크게
+    const shortLand = canvasHeight < 520 && canvasWidth > canvasHeight * 1.4;
+    const padYBottom = shortLand ? 16 : Math.max(90, canvasHeight * 0.155);
 
     const availW = Math.max(260, canvasWidth - padX * 2);
     const availH = Math.max(220, canvasHeight - padYTop - padYBottom);
