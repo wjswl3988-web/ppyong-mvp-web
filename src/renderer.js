@@ -570,20 +570,7 @@ export class Renderer {
       const { x, y, size, unit } = slot;
       const isHovered = slot.id === hoveredSlotId;
 
-      if (!unit) {
-        const cross = Math.min(8, size * 0.14);
-        ctx.strokeStyle = isHovered && !isEquipMode
-          ? 'rgba(125, 211, 252, 0.8)'
-          : 'rgba(255, 244, 235, 0.45)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(slot.cx - cross, slot.cy);
-        ctx.lineTo(slot.cx + cross, slot.cy);
-        ctx.moveTo(slot.cx, slot.cy - cross);
-        ctx.lineTo(slot.cx, slot.cy + cross);
-        ctx.stroke();
-        continue;
-      }
+      if (!unit) continue; // 빈 자리는 바닥 타원만 (＋ 표시 없음)
 
       const isDraggingThis = dragSrcId === slot.id;
       ctx.save();
