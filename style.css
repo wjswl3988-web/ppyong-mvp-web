@@ -1422,11 +1422,26 @@ html, body {
 @keyframes startPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 .title-hint { margin: 0; font-size: 11px; color: rgba(255, 241, 208, 0.7); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
 
+.title-pic { display: block; width: 100%; height: 100%; }
+.title-actions { display: contents; }
+
+/* 세로 화면(폰·폴더블 커버): 세로 일러스트가 화면 전체를 꽉 채움. 로고는 위, 버튼은 아래 바닥 */
+@media (max-aspect-ratio: 4/5) {
+  .title-hero { inset: 0; height: auto; -webkit-mask-image: none; mask-image: none; }
+  .title-img { object-position: 50% 50%; }
+  .title-scrim { background: linear-gradient(to bottom, rgba(46, 24, 8, 0.45) 0%, rgba(46, 24, 8, 0) 18%, rgba(46, 24, 8, 0) 80%, rgba(46, 24, 8, 0.55) 100%); }
+  .title-ui { top: 0; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom)); }
+  .title-logo { font-size: clamp(30px, 9.5vw, 52px); }
+  .title-actions { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .title-sub { display: none; }
+}
+
 /* 가로 화면: 그림이 화면 전체를 꽉 채우고, 글자는 왼쪽 햇살 자리에 얹음 */
 @media (min-aspect-ratio: 13/10) {
   .title-hero { inset: 0; height: auto; -webkit-mask-image: none; mask-image: none; }
   .title-img { object-position: 60% 50%; }
   .title-scrim { background: linear-gradient(90deg, rgba(46, 24, 8, 0.78) 0%, rgba(46, 24, 8, 0.5) 30%, rgba(46, 24, 8, 0) 52%); }
+  .title-actions { display: contents; }
   .title-ui {
     top: 0;
     right: auto;

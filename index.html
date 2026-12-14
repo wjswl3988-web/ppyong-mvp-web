@@ -124,15 +124,20 @@
       <div class="title-overlay" id="title-overlay">
         <img class="title-bg" src="./assets/ui/title.webp" alt="" draggable="false" aria-hidden="true" />
         <div class="title-hero">
-          <img class="title-img" src="./assets/ui/title.webp" alt="잠든 고양이와 강아지가 마피아 꿈을 꾸는 그림" draggable="false" />
+          <picture class="title-pic">
+            <source media="(max-aspect-ratio: 4/5)" srcset="./assets/ui/title_portrait.webp" />
+            <img class="title-img" src="./assets/ui/title.webp" alt="잠든 고양이와 강아지가 마피아 꿈을 꾸는 그림" draggable="false" />
+          </picture>
           <span class="title-zzz z1">Z</span><span class="title-zzz z2">z</span><span class="title-zzz z3">z</span>
         </div>
         <div class="title-scrim"></div>
         <div class="title-ui">
           <h1 class="title-logo"><span class="tl-cat">냥아치</span> <span class="tl-vs">vs</span> <span class="tl-dog">개야치</span></h1>
-          <p class="title-sub">잠든 사이 꿈속 골목을 지켜라<br />조합과 소환으로 만드는 디펜스</p>
-          <button type="button" class="title-start" id="btn-title-start">게임 시작</button>
-          <p class="title-hint">화면을 눌러도 시작돼요</p>
+          <div class="title-actions">
+            <p class="title-sub">잠든 사이 꿈속 골목을 지켜라<br />조합과 소환으로 만드는 디펜스</p>
+            <button type="button" class="title-start" id="btn-title-start">게임 시작</button>
+            <p class="title-hint">화면을 눌러도 시작돼요</p>
+          </div>
         </div>
       </div>
 
