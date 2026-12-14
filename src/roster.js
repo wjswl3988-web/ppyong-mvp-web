@@ -132,7 +132,7 @@ export const UNIT_ROSTER = [
   def('cat_bengal_ninja', '벵갈(그림자 닌자)', 'legendary', 'cat', '범위공격 + 강방깎 + 지속 피해'),
   def('cat_rusblue_empress', '러시안블루(설원의 냉기 여제)', 'legendary', 'cat', '공중 부양 · 얼음 폭풍 광역 둔화 + 3초마다 광역 빙결(1.5초)', { damage: 185, fireInterval: 0.42, isLevitating: true }),
   def('cat_mainecoon_cannon', '메인쿤(붕어빵 대포)', 'legendary', 'cat', '착탄 대형 폭발(AoE) + 1.5초 광역 기절 및 강넉백', { damage: 240, fireInterval: 0.40 }),
-  def('cat_savannah_aztec', '사바나캣(아즈텍 전사)', 'legendary', 'cat', '관통 황금 투창 + 처치 10마리당 공격력 +1% 영구 증가', { damage: 235, fireInterval: 0.38 }),
+  def('cat_savannah_aztec', '사바나캣(아즈텍 전사)', 'legendary', 'cat', '체력 비례 추가 피해 + 관통 황금 투창 + 처치 10마리당 공격력 +1% 영구 증가', { damage: 235, fireInterval: 0.38 }),
   def('cat_sphynx_pharaoh', '스핑크스(파라오 대주술사)', 'legendary', 'cat', '6마리 연쇄 황금 번개 + 피격 적 방어력 -45 감소', { damage: 240, fireInterval: 0.40 }),
   def('cat_cornish_rex', '코니시 렉스(UFO 외계인 침략자)', 'legendary', 'cat', '넓은 범위공격 + 강마깎'),
   def('cat_abyssinian', '아비시니안(천재 소년탐정)', 'legendary', 'cat', '단일공격 + 강방깎 + 처형 보조'),
@@ -140,13 +140,13 @@ export const UNIT_ROSTER = [
   def('cat_calico_gold', '삼색이(황금 복고양이)', 'legendary', 'cat', '넓은 범위공격 + 3종 가챠 (대박: 다량 골드 / 중박: 다단히트·짧은 스턴 / 소박: 소량 골드·아군 버프)'),
 
   // 신화 (7종)
-  def('cat_white_thorn', '화이트(가시 왕관)', 'mythic', 'cat', PENDING),
-  def('cat_nero_wukong', '검은고양이 네로(제천대성)', 'mythic', 'cat', PENDING),
-  def('cat_sphynx_sun_pharaoh', '스핑크스(태양신 파라오)', 'mythic', 'cat', PENDING),
-  def('cat_zeus_maine', '메인쿤(번개의 제우스)', 'mythic', 'cat', PENDING),
-  def('cat_nezha_bengal', '벵갈(불의 나타)', 'mythic', 'cat', PENDING),
-  def('cat_dokkaebi_scottish', '스코티시 폴드(붉은 도깨비)', 'mythic', 'cat', PENDING),
-  def('cat_vampire_tuxedo', '턱시도(흡혈귀 백작)', 'mythic', 'cat', PENDING),
+  def('cat_white_thorn', '화이트(가시 왕관)', 'mythic', 'cat', '넓은 범위공격 + 강방깎 + 지속 피해'),
+  def('cat_nero_wukong', '검은고양이 네로(제천대성)', 'mythic', 'cat', '빠른 다단 공격 + 스턴 + 주변 아군 공속 버프'),
+  def('cat_sphynx_sun_pharaoh', '스핑크스(태양신 파라오)', 'mythic', 'cat', '넓은 범위공격 + 강마깎 + 이속 감소'),
+  def('cat_zeus_maine', '메인쿤(번개의 제우스)', 'mythic', 'cat', '넓은 범위공격 + 스턴 + 체력 비례 딜'),
+  def('cat_nezha_bengal', '벵갈(불의 나타)', 'mythic', 'cat', '묵직한 범위공격 + 스턴 + 주변 아군 공격력 버프'),
+  def('cat_dokkaebi_scottish', '스코티시 폴드(붉은 도깨비)', 'mythic', 'cat', '묵직한 범위공격 + 스턴 + 재화 수급'),
+  def('cat_vampire_tuxedo', '턱시도(흡혈귀 백작)', 'mythic', 'cat', '단일공격 + 지속 피해 + 체력 비례 딜/처형 보조'),
 
   // 초월 (1종)
   def('cat_nyangachi', '냥아치(P1)', 'transcendent', 'cat', PENDING),
@@ -197,13 +197,13 @@ export const UNIT_ROSTER = [
   def('dog_golden_retriever', '골든 리트리버(황금 거물)', 'legendary', 'dog', '넓은 범위공격 + 3종 가챠 (대박: 다량 골드 / 중박: 다단히트·짧은 스턴 / 소박: 소량 골드·아군 버프)'),
 
   // 신화 (7종)
-  def('dog_hades_rottweiler', '로트와일러(지옥의 군주)', 'mythic', 'dog', PENDING),
-  def('dog_sapsal_hwarang', '삽살개(신라 화랑·초월)', 'mythic', 'dog', PENDING),
-  def('dog_collie_golden_mecha', '보더콜리(골든 메카)', 'mythic', 'dog', PENDING),
-  def('dog_thor_husky', '허스키(천둥의 토르)', 'mythic', 'dog', PENDING),
-  def('dog_anubis_doberman', '도베르만(사막의 아누비스)', 'mythic', 'dog', PENDING),
-  def('dog_dokkaebi_corgi', '웰시코기(도깨비 방망이)', 'mythic', 'dog', PENDING),
-  def('dog_yeomra_mastiff', '티베탄 마스티프(염라대왕)', 'mythic', 'dog', PENDING),
+  def('dog_hades_rottweiler', '로트와일러(지옥의 군주)', 'mythic', 'dog', '넓은 범위공격 + 강방깎 + 지속 피해'),
+  def('dog_sapsal_hwarang', '삽살개(신라 화랑·초월)', 'mythic', 'dog', '빠른 다단 공격 + 스턴 + 주변 아군 공속 버프'),
+  def('dog_collie_golden_mecha', '보더콜리(골든 메카)', 'mythic', 'dog', '넓은 범위공격 + 강마깎 + 이속 감소'),
+  def('dog_thor_husky', '허스키(천둥의 토르)', 'mythic', 'dog', '묵직한 범위공격 + 스턴 + 주변 아군 공격력 버프'),
+  def('dog_anubis_doberman', '도베르만(사막의 아누비스)', 'mythic', 'dog', '넓은 범위공격 + 스턴 + 체력 비례 딜'),
+  def('dog_dokkaebi_corgi', '웰시코기(도깨비 방망이)', 'mythic', 'dog', '묵직한 범위공격 + 스턴 + 재화 수급'),
+  def('dog_yeomra_mastiff', '티베탄 마스티프(염라대왕)', 'mythic', 'dog', '단일공격 + 지속 피해 + 체력 비례 딜/처형 보조'),
 
   // 초월 (1종)
   def('dog_gaeyachi', '개야치(P2)', 'transcendent', 'dog', PENDING),

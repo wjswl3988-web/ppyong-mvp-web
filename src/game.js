@@ -903,6 +903,9 @@ export class Game {
             onAllySpeedPulse: (u, bonus, dur) => {
               this.unitManager.buffAdjacentAllies(u, this.track, { speedBonus: bonus, duration: dur });
             },
+            onAllyDmgPulse: (u, bonus, dur) => {
+              this.unitManager.buffAdjacentAllies(u, this.track, { dmgBonus: bonus, duration: dur });
+            },
             onAdjCritPulse: (u, bonus, dur) => {
               this.unitManager.buffAdjacentAllies(u, this.track, { critBonus: bonus, duration: dur });
             },

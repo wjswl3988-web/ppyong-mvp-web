@@ -390,6 +390,10 @@ export class Unit {
       this.tempSpeedTimer = Math.max(0, this.tempSpeedTimer - dt);
       if (this.tempSpeedTimer === 0) this.tempSpeedBonus = 0;
     }
+    if (this.tempDmgTimer > 0) {
+      this.tempDmgTimer = Math.max(0, this.tempDmgTimer - dt);
+      if (this.tempDmgTimer === 0) this.tempDmgBonus = 0;
+    }
     if (this.tempCritTimer > 0) {
       this.tempCritTimer = Math.max(0, this.tempCritTimer - dt);
       if (this.tempCritTimer === 0) this.tempCritBonus = 0;
@@ -718,7 +722,7 @@ export class UnitManager {
   /**
    * 푸들 음파 링: 주변 아군 공속 +12% (2초) / 웰시코기 제빵사: 인접 아군 치명타 +15% (4초)
    */
-  buffAdjacentAllies(sourceUnit, track, { speedBonus = 0, critBonus = 0, duration = 2.0 }) {
+  buffAdjacentAllies(sourceUnit, track, { speedBonus = 0, critBonus = 0, dmgBonus = 0, duration = 2.0 }) {
     const srcSlot = track.getSlotById(sourceUnit.slotId);
     if (!srcSlot) return;
     for (const s of track.slots) {
@@ -728,6 +732,10 @@ export class UnitManager {
         if (speedBonus > 0) {
           s.unit.tempSpeedBonus = Math.max(s.unit.tempSpeedBonus, speedBonus);
           s.unit.tempSpeedTimer = Math.max(s.unit.tempSpeedTimer, duration);
+        }
+        if (dmgBonus > 0) {
+          s.unit.tempDmgBonus = Math.max(s.unit.tempDmgBonus || 0, dmgBonus);
+          s.unit.tempDmgTimer = Math.max(s.unit.tempDmgTimer || 0, duration);
         }
         if (critBonus > 0) {
           s.unit.tempCritBonus = Math.max(s.unit.tempCritBonus, critBonus);
