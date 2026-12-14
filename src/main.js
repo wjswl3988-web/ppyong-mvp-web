@@ -66,6 +66,18 @@ const ui = {
 
 const game = new Game({ canvas, ui });
 
+// 화면 크기에 캔버스를 맞춤 (폰 회전/주소창 변화/HUD 줄바꿈에도 대응)
+function handleResize() {
+  const rect = stageWrap.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return;
+  game.resize(rect.width, rect.height);
+}
+window.addEventListener('resize', handleResize);
+window.addEventListener('orientationchange', () => setTimeout(handleResize, 250));
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(handleResize).observe(stageWrap);
+handleResize();
+game.start();
+
 // 로딩(스플래시) 화면: 게임 이미지를 실제로 불러오고, 끝나면 자동으로 넘어감
 (() => {
   const overlay = document.getElementById('title-overlay');
