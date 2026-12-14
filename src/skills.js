@@ -237,6 +237,144 @@ export function applyUnitSkillOnHit({
       });
       break;
 
+    case 'cat_american_curl_champ':
+    case 'dog_bichon_champ':
+      _forEnemiesInRadius(hitX, hitY, 56, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+      });
+      if (Math.random() < 0.15) { target.applyStun(0.9); extraTag = { text: 'STUN', color: '#fde047' }; }
+      break;
+
+    case 'cat_siamese_captain':
+    case 'dog_poodle_captain':
+      _forEnemiesInRadius(hitX, hitY, 56, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+        e.applySlow(0.25, 2.5);
+      });
+      target.applySlow(0.25, 2.5);
+      break;
+
+    case 'cat_persian_allnighter':
+    case 'dog_pomeranian_allnighter':
+      target.applyVulnerability(0.12, 3.5);
+      break;
+
+    case 'cat_scottish_angler':
+    case 'dog_corgi_baker_master':
+      if (unit.hitCounter % 8 === 0) {
+        const r = Math.random();
+        if (r < 0.34) {
+          if (onBonusGold) onBonusGold(15, hitX, hitY);
+          extraTag = { text: '황금!', color: '#fde047' };
+        } else if (r < 0.67) {
+          if (onAllySpeedPulse) onAllySpeedPulse(unit, 0.25, 10.0);
+          extraTag = { text: '공속 UP', color: '#7dd3fc' };
+        } else {
+          _forEnemiesInRadius(hitX, hitY, 70, enemies, track, (e) => {
+            if (e !== target) {
+              const k = e.takeDamage(dmg * 1.3);
+              if (k && onEnemyKilled) onEnemyKilled(e, unit);
+            }
+          });
+          extraTag = { text: '펑!', color: '#fb923c' };
+        }
+      }
+      break;
+
+    case 'cat_calico_gold':
+    case 'dog_golden_retriever':
+      _forEnemiesInRadius(hitX, hitY, 70, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+      });
+      if (unit.hitCounter % 8 === 0) {
+        const r = Math.random();
+        if (r < 0.15) {
+          if (onBonusGold) onBonusGold(60, hitX, hitY);
+          unit.fireTimerBoost = 1;
+          extraTag = { text: '대박! +60G', color: '#fde047' };
+        } else if (r < 0.55) {
+          _forEnemiesInRadius(hitX, hitY, 90, enemies, track, (e) => {
+            for (let n = 0; n < 3; n++) { const k = e.takeDamage(dmg * 0.5); if (k && onEnemyKilled) { onEnemyKilled(e, unit); break; } }
+            e.applyStun(0.6);
+          });
+          extraTag = { text: '중박! 다단히트', color: '#fb923c' };
+        } else {
+          if (onBonusGold) onBonusGold(12, hitX, hitY);
+          if (onAllySpeedPulse) onAllySpeedPulse(unit, 0.2, 6.0);
+          if (onAdjCritPulse) onAdjCritPulse(unit, 0.15, 6.0);
+          extraTag = { text: '소박 +12G', color: '#cbd5e1' };
+        }
+      }
+      break;
+
+    case 'cat_abyssinian':
+    case 'dog_bloodhound':
+      target.applyArmorShred(35, 4.0);
+      if (target.maxHp && target.hp / target.maxHp <= 0.25) { dmg *= 1.8; extraTag = { text: '처형', color: '#f87171' }; }
+      break;
+
+    case 'cat_cornish_rex':
+    case 'dog_dalmatian':
+      _forEnemiesInRadius(hitX, hitY, 72, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+        e.applyVulnerability(0.18, 4.0);
+      });
+      target.applyVulnerability(0.18, 4.0);
+      break;
+
+    case 'cat_gumiho_angora':
+    case 'dog_shiba_samurai':
+      if (unit.defId === 'dog_shiba_samurai') {
+        dmg += target.hp * 0.06;
+        if (target.isBoss) dmg *= 1.1;
+      } else {
+        _forEnemiesInRadius(hitX, hitY, 72, enemies, track, (e) => {
+          if (e !== target) {
+            const k = e.takeDamage(dmg * 0.6);
+            if (k && onEnemyKilled) onEnemyKilled(e, unit);
+          }
+        e.applySlow(0.3, 3.0);
+      });
+        target.applySlow(0.3, 3.0);
+      }
+      break;
+
+    case 'cat_bengal_ninja':
+      _forEnemiesInRadius(hitX, hitY, 60, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+        e.applyArmorShred(35, 4.0);
+        e.applyBleed(1, 4.0);
+      });
+      target.applyArmorShred(35, 4.0);
+      target.applyBleed(1, 4.0);
+      break;
+
+    case 'dog_werewolf_shepherd':
+      _forEnemiesInRadius(hitX, hitY, 76, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 0.6);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+        e.applyArmorShred(35, 4.0);
+      });
+      target.applyArmorShred(35, 4.0);
+      break;
+
     // ===== 🐶 개야치 파 (20종) =====
     case 'dog_sigor':
       break;
@@ -384,6 +522,27 @@ export function applyUnitSkillOnHit({
   if (critChance > 0 && Math.random() < critChance) {
     dmg *= critMult;
     isCrit = true;
+  }
+
+  // 설계표 보강: 기존 스킬에 덧붙는 상태이상
+  switch (unit.defId) {
+    case 'cat_tuxedo_007':
+    case 'dog_sigor_sheriff':
+      target.applyArmorShred(14, 3.0);
+      break;
+    case 'cat_mainecoon_base':
+    case 'dog_doberman_base':
+    case 'cat_mainecoon_cannon':
+      target.applyArmorShred(unit.defId === 'cat_mainecoon_cannon' ? 35 : 16, 3.5);
+      break;
+    case 'dog_baekgu':
+      target.applyBleed(1, 3.0);
+      break;
+    case 'dog_collie_lab':
+      target.applyVulnerability(0.10, 3.0);
+      break;
+    default:
+      break;
   }
 
   return { damage: dmg, ignoreArmorRatio, isCrit, executeKill, extraTag };
