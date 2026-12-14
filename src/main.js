@@ -1,5 +1,6 @@
 import { Game } from './game.js';
 import { UNIT_ROSTER } from './roster.js';
+import { initLobby } from './lobby.js';
 
 const canvas = document.getElementById('game-canvas');
 const stageWrap = canvas.parentElement;
@@ -69,6 +70,7 @@ const game = new Game({ canvas, ui });
 (() => {
   const overlay = document.getElementById('title-overlay');
   if (!overlay) return;
+  if (sessionStorage.getItem('ppyong_skip_splash')) { sessionStorage.removeItem('ppyong_skip_splash'); overlay.classList.add('gone'); return; }
   const fill = document.getElementById('title-bar-fill');
   const label = document.getElementById('title-load-text');
   const urls = [
@@ -130,3 +132,10 @@ const game = new Game({ canvas, ui });
     }
   });
 })();
+
+// 로비: 게임 시작 → 진영 선택 화면으로
+initLobby({ onStart: () => game.applyDifficulty() });
+document.getElementById('btn-to-lobby')?.addEventListener('click', () => {
+  sessionStorage.setItem('ppyong_skip_splash', '1');
+  location.reload();
+});

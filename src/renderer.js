@@ -86,6 +86,7 @@ export class Renderer {
 
   // ===== 🏠 집 안 테마: 마룻바닥 + 러그(트랙) + 소품 (캐시된 오프스크린 캔버스) =====
   _drawHome(ctx, track) {
+    if (this.width < 2 || this.height < 2) return;
     const key = [this.width, this.height, this.dpr, Math.round(track.cx), Math.round(track.width), Math.round(track.height), track.laneWidth].join('|');
     if (this._homeKey !== key) {
       const c = document.createElement('canvas');

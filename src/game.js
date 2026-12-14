@@ -1,3 +1,4 @@
+import { getDifficulty, getSettings, recordRun } from './lobby.js';
 import { LoopTrack } from './track.js';
 import { EnemyManager } from './enemy.js';
 import { UnitManager } from './unit.js';
@@ -46,10 +47,11 @@ export class Game {
     preloadFiveStepAssets();
 
     this.track = new LoopTrack();
+    const diff = getDifficulty();
     this.enemyManager = new EnemyManager({
       baseSpawnInterval: 0.85,
-      baseSpeed: 120,
-      baseMaxHp: 100,
+      baseSpeed: 120 * diff.speed,
+      baseMaxHp: Math.round(100 * diff.hp),
     });
     this.unitManager = new UnitManager();
     this.projectileManager = new ProjectileManager();
@@ -143,6 +145,7 @@ export class Game {
     }
 
     if (enemy.isBoss) {
+      this._vibrate([60, 40, 90]);
       this.gold += this.BOSS_KILL_GOLD;
       this.effects.spawnExplosion(pt.x, pt.y, 120);
       this.effects.spawnFloatingText(pt.x, pt.y - 24, `+${this.BOSS_KILL_GOLD}G!`, '#fde047', 16);
@@ -945,6 +948,7 @@ export class Game {
   }
 
   _resetMatchState() {
+    this._runRecorded = false;
     this.gameOverReason = '';
     this.victory = false;
     this.enemyManager.reset();
@@ -970,7 +974,18 @@ export class Game {
     this.enemyManager.spawnOne(this.track, 0);
   }
 
+  applyDifficulty() {
+    const d = getDifficulty();
+    this.enemyManager.baseSpeed = 120 * d.speed;
+    this.enemyManager.baseMaxHp = Math.round(100 * d.hp);
+  }
+
+  _vibrate(ms) {
+    if (getSettings().vibrate && navigator.vibrate) navigator.vibrate(ms);
+  }
+
   restart() {
+    this.applyDifficulty();
     this._resetMatchState();
     this.state = 'faction_select';
     this._refreshRecipesUI(true);
@@ -1085,6 +1100,10 @@ export class Game {
 
     this.ui.gameoverOverlay.classList.toggle('hidden', !isGameOver);
     if (isGameOver) {
+      if (!this._runRecorded) {
+        this._runRecorded = true;
+        recordRun({ wave: this.wave, kills: this.totalKills, victory: this.victory, faction: this.faction });
+      }
       const title = this.ui.gameoverOverlay.querySelector('.gameover-title');
       if (title) title.textContent = this.victory ? 'VICTORY!' : 'GAME OVER';
       this.ui.gameoverReason.textContent = this.victory

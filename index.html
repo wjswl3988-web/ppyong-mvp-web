@@ -137,6 +137,43 @@
         </div>
       </div>
 
+      <div class="lobby-overlay" id="lobby-overlay">
+        <div class="lb-bg"></div>
+        <div class="lb-top">
+          <h1 class="lb-logo"><span class="c">냥아치</span><span class="v">vs</span><span class="d">개야치</span></h1>
+          <div class="lb-top-btns">
+            <button type="button" class="lb-ico" id="lb-mail" aria-label="우편함">📮<i class="lb-dot hidden" id="lb-mail-dot">0</i></button>
+            <button type="button" class="lb-ico" id="lb-settings" aria-label="설정">⚙️</button>
+          </div>
+        </div>
+        <div class="lb-hero">
+          <div class="lb-glow"></div>
+          <img class="lb-char cat" src="./assets/units/cat_nyangachi.png" alt="냥아치" draggable="false" />
+          <img class="lb-char dog" src="./assets/units/dog_gaeyachi.png" alt="개야치" draggable="false" />
+          <div class="lb-floor"></div>
+        </div>
+        <div class="lb-bottom">
+          <p class="lb-best" id="lb-best">아직 기록 없음</p>
+          <div class="lb-row">
+            <button type="button" class="lb-chip" id="lb-diff"><small>난이도</small><b id="lb-diff-chip">⚔️ 보통</b></button>
+            <button type="button" class="lb-chip locked" id="lb-story"><small>스토리</small><b>🔒 준비 중</b></button>
+          </div>
+          <button type="button" class="lb-start" id="lb-start">게임 시작</button>
+          <div class="lb-menu">
+            <button type="button" id="lb-codex"><span>📖</span>도감</button>
+            <button type="button" id="lb-stats"><span>📊</span>기록</button>
+            <button type="button" id="lb-rank"><span>🏆</span>랭킹</button>
+            <button type="button" id="lb-friends"><span>🤝</span>친구</button>
+          </div>
+        </div>
+        <div class="lobby-modal hidden" id="lobby-modal">
+          <div class="lb-sheet">
+            <div class="lb-sheet-head"><h3 id="lobby-modal-title"></h3><button type="button" id="lobby-modal-close" aria-label="닫기">✕</button></div>
+            <div class="lb-sheet-body" id="lobby-modal-body"></div>
+          </div>
+        </div>
+      </div>
+
       <div class="faction-overlay" id="faction-overlay">
         <div class="faction-modal">
           <h1 class="faction-title">진영을 선택하세요</h1>
@@ -189,6 +226,7 @@
             </div>
           </div>
           <button type="button" class="restart-btn" id="btn-restart">다시 도전하기</button>
+          <button type="button" class="restart-btn ghost" id="btn-to-lobby">로비로</button>
         </div>
       </div>
     </main>
