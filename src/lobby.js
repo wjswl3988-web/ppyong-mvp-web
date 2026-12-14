@@ -107,6 +107,30 @@ export function initLobby({ onStart }) {
       ${usedIn.length ? `<p class="lb-rec">➡️ 재료로 쓰이는 곳: ${usedIn.map(esc).join(', ')}</p>` : ''}
     </div></div>`;
   }
+  function treeNode(id, count, depth) {
+    const u = UNIT_ROSTER.find((x) => x.id === id);
+    const rec = depth < 6 ? RECIPES.find((r) => r.resultId === id) : null;
+    const gc = u ? GRADES[u.grade].color : '#888';
+    let h = `<div class="tr-node"><button class="tr-card ${rec ? 'has' : 'leaf'}" data-tree="${id}" style="--gc:${gc}">${count > 1 ? `<i class="tr-n">×${count}</i>` : ''}<img src="${u ? u.spritePath : ''}" alt=""><span>${esc((u ? u.name : id).replace(/\(.*\)/, '').trim())}</span></button>`;
+    if (rec) {
+      h += '<div class="tr-kids">' + rec.ingredients.map((i) => `<div class="tr-kid">${treeNode(i.id, i.count, depth + 1)}</div>`).join('') + '</div>';
+    }
+    return h + '</div>';
+  }
+  function openTree(id, side) {
+    const u = UNIT_ROSTER.find((x) => x.id === id);
+    if (!u) return;
+    const hasRec = RECIPES.some((r) => r.resultId === id);
+    openModal('🌳 ' + u.name.replace(/\(.*\)/, '').trim(),
+      `<button class="lb-back" id="lb-tree-back">← 도감으로</button>${unitDetail(id)}
+       <h4 class="lb-grade">조합 트리 <small>${hasRec ? '위 → 아래로 재료' : '기본 유닛'}</small></h4>
+       <div class="tr-scroll"><div class="tr-root">${treeNode(id, 1, 0)}</div></div>
+       <p class="lb-hint">재료를 누르면 그 유닛의 트리로 이동해요</p>`, 'tall');
+    const sc = modalBody.querySelector('.tr-scroll');
+    if (sc) sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2;
+    $('lb-tree-back').addEventListener('click', () => openCodex(u.side || side, 'codex', id));
+    modalBody.querySelectorAll('[data-tree]').forEach((b) => b.addEventListener('click', () => openTree(b.dataset.tree, side)));
+  }
   const helpHtml = `
     <div class="lb-help">
       <h4>🎮 기본 규칙</h4>
@@ -124,14 +148,10 @@ export function initLobby({ onStart }) {
     </div>`;
   function openCodex(side = 'cat', tab = 'codex', openId = null) {
     const tabs = `<div class="lb-tabs top"><button data-top="codex" class="${tab === 'codex' ? 'on' : ''}">📖 도감</button><button data-top="help" class="${tab === 'help' ? 'on' : ''}">❓ 도움말</button></div>`;
-    openModal('도감 · 도움말', tabs + (tab === 'help' ? helpHtml : `<div id="lb-codex">${codexHtml(side, openId)}</div><div id="lb-detail-slot">${openId ? unitDetail(openId) : '<p class="lb-hint">캐릭터를 누르면 능력과 조합식이 보여요</p>'}</div>`), 'tall');
+    openModal('도감 · 도움말', tabs + (tab === 'help' ? helpHtml : `<div id="lb-codex">${codexHtml(side, openId)}</div><div id="lb-detail-slot">${openId ? unitDetail(openId) : '<p class="lb-hint">캐릭터를 누르면 능력과 조합 트리가 보여요</p>'}</div>`), 'tall');
     modalBody.querySelectorAll('[data-top]').forEach((b) => b.addEventListener('click', () => openCodex(side, b.dataset.top)));
     modalBody.querySelectorAll('[data-codex]').forEach((b) => b.addEventListener('click', () => openCodex(b.dataset.codex, 'codex')));
-    modalBody.querySelectorAll('[data-unit]').forEach((b) => b.addEventListener('click', () => {
-      modalBody.querySelectorAll('.lb-unit.sel').forEach((x) => x.classList.remove('sel'));
-      b.classList.add('sel');
-      $('lb-detail-slot').innerHTML = unitDetail(b.dataset.unit);
-    }));
+    modalBody.querySelectorAll('[data-unit]').forEach((b) => b.addEventListener('click', () => openTree(b.dataset.unit, side)));
   }
 
   /* ---------- 내 기록 / 랭킹 ---------- */

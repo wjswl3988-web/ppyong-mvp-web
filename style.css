@@ -1496,3 +1496,23 @@ body.debug .debug-panel { display: flex; }
   .lb-row, .lb-start, .lb-menu { width: auto; flex: 1 1 200px; max-width: 300px; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 13/10) { .lb-char { height: 40vh; } .lb-logo { font-size: 20px; } }
+
+/* 조합 트리 */
+.lb-back { background: none; border: 0; color: #bfe6ff; font-weight: 800; font-size: 13px; padding: 2px 0 8px; cursor: pointer; }
+.tr-scroll { overflow-x: auto; padding: 8px 4px 14px; -webkit-overflow-scrolling: touch; }
+.tr-root { display: flex; justify-content: center; min-width: max-content; margin: 0 auto; }
+.tr-node { display: flex; flex-direction: column; align-items: center; }
+.tr-kids { display: flex; justify-content: center; position: relative; padding-top: 16px; }
+.tr-kids::before { content: ''; position: absolute; top: 0; left: 50%; height: 16px; border-left: 2px solid rgba(255,255,255,.35); }
+.tr-kid { position: relative; padding: 16px 2px 0; }
+.tr-kid::before, .tr-kid::after { content: ''; position: absolute; top: 0; width: 50%; height: 16px; border-top: 2px solid rgba(255,255,255,.35); }
+.tr-kid::before { right: 50%; } .tr-kid::after { left: 50%; border-left: 2px solid rgba(255,255,255,.35); }
+.tr-kid:first-child::before, .tr-kid:last-child::after { border-top: 0; }
+.tr-kid:last-child::before { border-right: 2px solid rgba(255,255,255,.35); border-radius: 0 6px 0 0; }
+.tr-kid:first-child::after { border-radius: 6px 0 0 0; border-top: 2px solid rgba(255,255,255,.35); }
+.tr-kid:only-child::before { display: none; } .tr-kid:only-child::after { border-top: 0; border-radius: 0; }
+.tr-card { position: relative; width: 56px; padding: 6px 2px 4px; border-radius: 12px; border: 2px solid var(--gc); background: #3a2656; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+.tr-card.has { box-shadow: 0 0 10px color-mix(in srgb, var(--gc) 55%, transparent); }
+.tr-card img { width: 38px; height: 38px; object-fit: contain; }
+.tr-card span { font-size: 9.5px; font-weight: 700; line-height: 1.15; text-align: center; word-break: keep-all; }
+.tr-n { position: absolute; top: -7px; right: -5px; background: #ffd34d; color: #3a2656; font-style: normal; font-weight: 900; font-size: 11px; padding: 0 5px; border-radius: 9px; }
