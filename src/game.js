@@ -286,7 +286,7 @@ export class Game {
       return;
     }
 
-    const res = this.unitManager.summonRandom(this.track, preferredSlot, this.faction);
+    const res = this.unitManager.summonRandom(this.track, preferredSlot, this.faction, this.wave);
     if (!res) {
       this.effects.spawnFloatingText(this.track.cx, this.track.cy, '18칸이 가득 찼습니다! 유닛을 판매하세요', '#f87171', 13);
       this._renderFrame();

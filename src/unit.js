@@ -551,8 +551,8 @@ export class UnitManager {
     return lastAffectedSlot ? { slot: lastAffectedSlot, unit: lastAffectedSlot.unit, placed: count - remaining } : null;
   }
 
-  summonRandom(track, preferredSlot = null, faction = 'dog') {
-    const def = rollSummonUnitDef(faction);
+  summonRandom(track, preferredSlot = null, faction = 'dog', wave = 99) {
+    const def = rollSummonUnitDef(faction, wave);
     if (!this.canPlaceOrStack(def.id, track)) return null;
     return this.addOrStackUnit(def.id, track, { preferredSlot, count: 1 });
   }

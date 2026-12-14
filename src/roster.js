@@ -874,11 +874,14 @@ export function pickRandomUnitByGrade(grade, faction = null) {
 export const SUMMON_RATES = { legendary: 0.005, epic: 0.035, rare: 0.21 }; // 누적이 아닌 등급별 확률
 const JOKER_IDS = new Set(['cat_savannah_base', 'dog_baekgu', 'cat_calico_gold', 'dog_golden_retriever']);
 
-export function rollSummonUnitDef(faction = 'dog') {
+// 웨이브 잠금: 영웅은 5웨이브부터, 전설은 10웨이브(첫 보스)부터 뽑기에서 나옴. 잠긴 등급 확률은 희귀/일반으로 흘러감
+export const SUMMON_UNLOCK_WAVE = { epic: 5, legendary: 10 };
+
+export function rollSummonUnitDef(faction = 'dog', wave = 99) {
   const roll = Math.random();
   let grade = 'common';
-  if (roll < SUMMON_RATES.legendary) grade = 'legendary';
-  else if (roll < SUMMON_RATES.legendary + SUMMON_RATES.epic) grade = 'epic';
+  if (roll < SUMMON_RATES.legendary) grade = wave >= SUMMON_UNLOCK_WAVE.legendary ? 'legendary' : 'rare';
+  else if (roll < SUMMON_RATES.legendary + SUMMON_RATES.epic) grade = wave >= SUMMON_UNLOCK_WAVE.epic ? 'epic' : 'rare';
   else if (roll < SUMMON_RATES.legendary + SUMMON_RATES.epic + SUMMON_RATES.rare) grade = 'rare';
 
   const pool = (UNITS_BY_GRADE[grade] || []).filter((u) => u.side === faction);
