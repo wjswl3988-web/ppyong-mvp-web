@@ -500,7 +500,7 @@ export class Game {
       btn.style.setProperty('--grade-color', g.color);
       btn.innerHTML = `
         <img src="${def.spritePath}" alt="${def.name}" onerror="this.style.display='none'" />
-        <span><b>[조합 가능!]</b> ${def.name} <small>(${g.label})</small></span>
+        <span class="cr-t"><b>[조합 가능!]</b> ${def.name} <small>(${g.label})</small></span>
       `;
       btn.addEventListener('click', () => this._craftRecipe(r));
       this.ui.craftReadyBar.appendChild(btn);
