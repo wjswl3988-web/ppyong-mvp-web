@@ -64,6 +64,20 @@ const ui = {
 
 const game = new Game({ canvas, ui });
 
+// 타이틀 화면: 누르면 진영 선택으로 넘어감
+const titleOverlay = document.getElementById('title-overlay');
+if (titleOverlay) {
+  let started = false;
+  const leaveTitle = () => {
+    if (started) return;
+    started = true;
+    titleOverlay.classList.add('leaving');
+    setTimeout(() => titleOverlay.classList.add('gone'), 480);
+  };
+  titleOverlay.addEventListener('click', leaveTitle);
+  window.addEventListener('keydown', (e) => { if (!started && (e.key === 'Enter' || e.key === ' ')) leaveTitle(); });
+}
+
 function handleResize() {
   const rect = stageWrap.getBoundingClientRect();
   game.resize(rect.width, rect.height);
