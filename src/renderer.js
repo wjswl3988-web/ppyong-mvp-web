@@ -535,7 +535,7 @@ export class Renderer {
       let lw = unit.grade === 'legendary' ? 2.6 : 2;
       if (isDragTarget) { ring = '#7dd3fc'; lw = 3; }
       else if (isEquipTarget) { ring = isHovered ? '#fde047' : `rgba(253, 224, 71, ${0.55 + equipPulse * 0.45})`; lw = 2.8; }
-      else if (isSelected) { ring = '#ffffff'; lw = 3; }
+      else if (isSelected) { lw = lw + 1.8; }
       ctx.save();
       if (!isDragTarget && !isEquipTarget && (unit.grade === 'transcendent' || unit.grade === 'mythic')) {
         const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 5.2);
@@ -549,15 +549,34 @@ export class Renderer {
           ctx.shadowColor = '#facc15';
         }
         ctx.shadowBlur = 10 + pulse * 8;
-        ctx.strokeStyle = isSelected ? '#ffffff' : grad;
-        ctx.lineWidth = isSelected ? 3.6 : 3;
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = isSelected ? 4.6 : 3;
       } else {
         ctx.strokeStyle = ring;
         ctx.lineWidth = lw;
       }
+      if (isSelected && !isDragTarget && !isEquipTarget) { ctx.shadowColor = typeof ring === 'string' && ring.startsWith('#') ? ring : '#ffffff'; ctx.shadowBlur = 14; }
       ell(1.04);
       ctx.stroke();
       ctx.restore();
+      if (isSelected) {
+        // 선택 마커: 유닛 머리 위에서 통통 튀는 ▼ (링 색은 등급 그대로 유지)
+        const bob = Math.sin(elapsedTime * 7) * 2.5;
+        const mx = slot.cx;
+        const my = slot.y + size * 0.02 + bob;
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = 'rgba(20, 12, 4, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(mx - 7, my);
+        ctx.lineTo(mx + 7, my);
+        ctx.lineTo(mx, my + 10);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fill();
+        ctx.restore();
+      }
       if (isDragTarget) { ell(); ctx.fillStyle = 'rgba(56, 189, 248, 0.28)'; ctx.fill(); }
       else if (isEquipTarget) { ell(); ctx.fillStyle = `rgba(250, 204, 21, ${0.16 + equipPulse * 0.16})`; ctx.fill(); }
     }

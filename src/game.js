@@ -517,14 +517,17 @@ export class Game {
     const bar = this.ui.unitInfoBar;
     const mobile = window.matchMedia('(max-width: 600px), (max-height: 520px)').matches;
     bar.classList.toggle('bubble', mobile);
-    if (!mobile || !slot) { bar.style.left = bar.style.top = bar.style.bottom = bar.style.transform = ''; return; }
-    const W = this.canvas.clientWidth;
-    const bw = Math.min(bar.offsetWidth || 260, W - 12);
+    if (!mobile || !slot) { bar.style.left = bar.style.top = bar.style.bottom = bar.style.transform = bar.style.maxWidth = ''; return; }
+    // 적이 다니는 길(러그)을 가리지 않도록, 유닛 칸이 있는 안쪽 영역 안에서만 배치
+    const gb = this.track.gridBounds;
+    bar.style.maxWidth = `${Math.max(180, gb.width)}px`;
+    const bw = Math.min(bar.offsetWidth || 240, gb.width);
     const bh = bar.offsetHeight || 60;
     let x = slot.cx - bw / 2;
-    x = Math.max(6, Math.min(W - bw - 6, x));
-    let y = slot.y - bh - 10;
-    if (y < 52) y = slot.y + slot.size + 6;
+    x = Math.max(gb.x, Math.min(gb.x + gb.width - bw, x));
+    let y = slot.y - bh - 4;
+    if (y < gb.y) y = slot.y + slot.size + 2;
+    y = Math.max(gb.y, Math.min(gb.y + gb.height - bh, y));
     bar.style.left = `${x}px`;
     bar.style.top = `${y}px`;
     bar.style.bottom = 'auto';
