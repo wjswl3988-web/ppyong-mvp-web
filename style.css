@@ -1593,3 +1593,21 @@ body.debug .debug-panel { display: flex; }
   .craft-ready-bar { bottom: calc(66px + env(safe-area-inset-bottom)) !important; }
   .craft-ready-btn img { width: 30px; height: 30px; }
 }
+
+/* ===== 조합 가능 퀵바: 모든 작은 화면에서 아이콘만, 빈 곳은 터치 통과 ===== */
+.craft-ready-bar { pointer-events: none; }
+.craft-ready-btn { pointer-events: auto; }
+@media (max-height: 520px), (max-width: 600px) {
+  .craft-ready-btn { padding: 3px !important; gap: 0; }
+  .craft-ready-btn img { width: 30px; height: 30px; }
+  .craft-ready-btn .cr-t { display: none; }
+}
+/* 눕힌 폰/폴더블 가로: 오른쪽 가장자리에 세로로 한 줄 (판 바깥쪽) */
+@media (max-height: 520px) and (min-aspect-ratio: 13/10) {
+  .craft-ready-bar { left: auto !important; right: 6px !important; top: 50px !important; bottom: 70px !important; max-width: none; transform: none !important; flex-direction: column !important; flex-wrap: wrap-reverse !important; align-content: flex-end; justify-content: flex-start !important; gap: 5px !important; overflow: visible; padding: 0; }
+}
+@media (max-height: 520px) {
+  .unit-info-bar.bubble { bottom: auto !important; right: auto !important; max-width: min(420px, calc(100% - 12px)); width: max-content; padding: 6px 9px; gap: 6px; font-size: 10.5px; line-height: 1.35; background: rgba(20, 24, 42, 0.92); border-radius: 12px; }
+  .unit-info-bar.bubble .unit-info-text { flex: 1 1 100%; }
+  .unit-info-bar.bubble .sell-btn, .unit-info-bar.bubble .synth-btn { padding: 4px 9px; font-size: 11px; }
+}

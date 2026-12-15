@@ -515,7 +515,7 @@ export class Game {
   // 폰: 선택한 유닛 바로 위(공간 없으면 아래)에 말풍선처럼 정보 표시
   _placeInfoBubble(slot) {
     const bar = this.ui.unitInfoBar;
-    const mobile = window.matchMedia('(max-width: 600px)').matches;
+    const mobile = window.matchMedia('(max-width: 600px), (max-height: 520px)').matches;
     bar.classList.toggle('bubble', mobile);
     if (!mobile || !slot) { bar.style.left = bar.style.top = bar.style.bottom = bar.style.transform = ''; return; }
     const W = this.canvas.clientWidth;
