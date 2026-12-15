@@ -334,6 +334,16 @@ export class Game {
     const res = this.unitManager.craftRecipe(recipe, this.track);
     if (!res) return;
 
+    if (res.toWarehouse) {
+      const wd = UNIT_MAP[res.defId];
+      this._showBossBanner(`${GRADES[wd.grade].label} [${wd.name}] 조합 완성! (판이 가득 차서 창고로)`, 'down', 2.2);
+      this._refreshRecipesUI(true);
+      this._renderWarehouse();
+      this._syncHud();
+      this._renderFrame();
+      return;
+    }
+
     const g = GRADES[res.unit.grade];
     this.effects.spawnExplosion(res.slot.cx, res.slot.cy, 96);
     this.effects.spawnFloatingText(res.slot.cx, res.slot.cy - 22, `조합 완성! ${res.unit.name}`, g.color, 14);
@@ -342,6 +352,85 @@ export class Game {
     this._refreshRecipesUI(true);
     this._syncHud();
     this._renderFrame();
+  }
+
+  /* ---------- 창고 ---------- */
+  _storeSelectedUnit() {
+    if (this.state !== 'running' && this.state !== 'paused') return;
+    if (this.selectedSlotId === null) return;
+    const slot = this.track.getSlotById(this.selectedSlotId);
+    if (!slot || !slot.unit) return;
+    const name = slot.unit.name;
+    this.unitManager.storeUnit(slot, this.track);
+    this.effects.spawnFloatingText(slot.cx, slot.cy - 14, '📦 창고로', '#bfe6ff', 12);
+    this.selectedSlotId = null;
+    this._whFlash = true;
+    this._refreshRecipesUI(true);
+    this._renderWarehouse();
+    this._syncHud();
+    this._renderFrame();
+    void name;
+  }
+
+  _toggleWarehouse(force = null) {
+    const open = force === null ? this._whSheet.classList.contains('hidden') : force;
+    this._whSheet.classList.toggle('hidden', !open);
+    this._whBtn.classList.toggle('active', open);
+    if (open) this._renderWarehouse();
+  }
+
+  _renderWarehouse() {
+    const wh = this.unitManager.warehouse;
+    const cnt = document.getElementById('wh-count');
+    if (cnt) { cnt.textContent = String(wh.reduce((s, w) => s + w.stack, 0)); cnt.parentElement.classList.toggle('has', wh.length > 0); }
+    document.getElementById('wh-title').textContent = `📦 창고 (${wh.length}칸)`;
+    if (this._whSheet.classList.contains('hidden')) return;
+    const grid = document.getElementById('wh-grid');
+    grid.innerHTML = '';
+    if (!wh.length) {
+      grid.innerHTML = '<p class="wh-empty">창고가 비었어요.<br>필드의 유닛을 눌러 📦 보관을 누르거나, 끌어서 📦 버튼에 놓아보세요.</p>';
+      return;
+    }
+    wh.forEach((rec, i) => {
+      const def = UNIT_MAP[rec.defId];
+      const gr = GRADES[def.grade];
+      const val = this.unitManager.warehouseSellValue(rec);
+      const tile = document.createElement('div');
+      tile.className = 'wh-tile';
+      tile.style.setProperty('--gc', gr.color);
+      tile.innerHTML = `
+        <div class="wh-img"><img src="${def.spritePath}" alt="" />${rec.stack > 1 ? `<i>×${rec.stack}</i>` : ''}</div>
+        <div class="wh-name">${def.name.replace(/\(.*\)/, '').trim()}</div>
+        <div class="wh-acts"><button type="button" class="wh-out">꺼내기</button><button type="button" class="wh-sell">판매 +${val}</button></div>`;
+      tile.querySelector('.wh-out').addEventListener('click', () => this._retrieveFromWarehouse(i));
+      tile.querySelector('.wh-sell').addEventListener('click', () => this._sellFromWarehouse(i));
+      grid.appendChild(tile);
+    });
+  }
+
+  _retrieveFromWarehouse(i) {
+    if (this.state !== 'running' && this.state !== 'paused') return;
+    const res = this.unitManager.retrieveFromWarehouse(i, this.track);
+    if (!res) {
+      this._showBossBanner('판에 빈 칸이 없어요! 유닛을 판매하거나 합쳐서 자리를 만들어요', 'down', 1.8);
+      return;
+    }
+    this.effects.spawnFloatingText(res.slot.cx, res.slot.cy - 14, '꺼냄!', '#86efac', 12);
+    this._refreshRecipesUI(true);
+    this._renderWarehouse();
+    this._syncHud();
+    this._renderFrame();
+  }
+
+  _sellFromWarehouse(i) {
+    if (this.state !== 'running' && this.state !== 'paused') return;
+    const v = this.unitManager.sellFromWarehouse(i);
+    if (!v) return;
+    this.gold += v;
+    this._showBossBanner(`창고 판매 +${v}G`, 'down', 1.2);
+    this._refreshRecipesUI(true);
+    this._renderWarehouse();
+    this._syncHud();
   }
 
   _sellSelectedUnit() {
@@ -844,6 +933,13 @@ export class Game {
 
     this.ui.btnRestart.addEventListener('click', () => this.restart());
 
+    // 창고
+    this._whBtn = document.getElementById('btn-warehouse');
+    this._whSheet = document.getElementById('wh-sheet');
+    this._whBtn.addEventListener('click', () => this._toggleWarehouse());
+    document.getElementById('wh-close').addEventListener('click', () => this._toggleWarehouse(false));
+    document.getElementById('btn-store-unit').addEventListener('click', () => this._storeSelectedUnit());
+
     // 캔버스 포인터 이벤트 (클릭 + 드래그 합치기/자리 맞교환)
     this.canvas.addEventListener('pointerdown', (e) => {
       if (
@@ -885,6 +981,7 @@ export class Game {
       }
 
       this.canvas.style.cursor = this.dragState.active ? 'grabbing' : (slot ? 'pointer' : 'default');
+      if (this._whBtn) this._whBtn.classList.toggle('drop-ready', Boolean(this.dragState.active));
     });
 
     const finishPointer = (e) => {
@@ -892,7 +989,13 @@ export class Game {
       const pt = this._getCanvasPoint(e.clientX, e.clientY);
       const targetSlot = this.track.getSlotAtPoint(pt.x, pt.y);
 
-      if (this.dragState.active && this.dragState.fromSlotId !== null) {
+      if (this._whBtn) this._whBtn.classList.remove('drop-ready');
+      const overWh = this.dragState.active && this.dragState.fromSlotId !== null &&
+        document.elementFromPoint(e.clientX, e.clientY)?.closest('#btn-warehouse');
+      if (overWh) {
+        this.selectedSlotId = this.dragState.fromSlotId;
+        this._storeSelectedUnit();
+      } else if (this.dragState.active && this.dragState.fromSlotId !== null) {
         const fromSlot = this.track.getSlotById(this.dragState.fromSlotId);
         if (fromSlot && targetSlot && fromSlot !== targetSlot) {
           const res = this.unitManager.mergeOrSwapSlots(fromSlot, targetSlot, this.track);
@@ -1027,6 +1130,7 @@ export class Game {
     this.victory = false;
     this.enemyManager.reset();
     this.unitManager.reset(this.track);
+    if (this._whSheet) { this._toggleWarehouse(false); this._renderWarehouse(); }
     this.projectileManager.reset();
     this.rhythm.reset();
     this.effects.reset();

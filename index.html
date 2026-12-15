@@ -71,15 +71,23 @@
       <div class="unit-info-bar hidden" id="unit-info-bar">
         <span class="unit-info-text" id="unit-info-text"></span>
         <button type="button" class="synth-btn hidden" id="btn-synth-unit">3합성 → 희귀</button>
+        <button type="button" class="store-btn" id="btn-store-unit">📦 보관</button>
         <button type="button" class="sell-btn" id="btn-sell-unit">판매 (+20 G)</button>
       </div>
 
       <!-- 하단 중앙 소환 버튼 -->
       <div class="summon-action-wrap">
+        <button type="button" class="warehouse-btn" id="btn-warehouse" title="창고">📦<b id="wh-count">0</b></button>
         <button type="button" class="summon-btn" id="btn-summon">
           유닛 소환 <span class="key-hint">50 G</span>
         </button>
       </div>
+
+      <!-- 창고 시트 -->
+      <aside class="wh-sheet hidden" id="wh-sheet">
+        <div class="wh-head"><b id="wh-title">📦 창고</b><span class="wh-sub">유닛을 끌어다 📦 버튼에 놓아도 맡겨져요</span><button type="button" id="wh-close">✕</button></div>
+        <div class="wh-grid" id="wh-grid"></div>
+      </aside>
 
       <!-- 증강 장착 대상 선택 배너 -->
       <div class="equip-banner hidden" id="equip-banner">

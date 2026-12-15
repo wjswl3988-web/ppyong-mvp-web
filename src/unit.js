@@ -482,12 +482,14 @@ export class UnitManager {
     this.units = [];
     this.buffLinks = [];
     this._nextId = 1;
+    this.warehouse = []; // 창고(무제한): { defId, stack, augments }
   }
 
   reset(track) {
     this.units = [];
     this.buffLinks = [];
     this._nextId = 1;
+    this.warehouse = [];
     if (track) {
       for (const slot of track.slots) {
         slot.unit = null;
@@ -613,6 +615,10 @@ export class UnitManager {
     for (const u of this.units) {
       counts[u.defId] = (counts[u.defId] || 0) + u.stack;
     }
+    // 창고에 맡긴 유닛도 조합 재료로 인정
+    for (const w of this.warehouse) {
+      counts[w.defId] = (counts[w.defId] || 0) + w.stack;
+    }
     return counts;
   }
 
@@ -659,6 +665,25 @@ export class UnitManager {
           this.units = this.units.filter((item) => item !== u);
         }
       }
+
+      // 필드 재료가 모자라면 창고에서 이어서 소모
+      for (let wi = 0; wi < this.warehouse.length && need > 0; ) {
+        const w = this.warehouse[wi];
+        if (w.defId !== ing.id) { wi++; continue; }
+        const take = Math.min(need, w.stack);
+        for (const augId of w.augments) {
+          if (inheritedAugments.length < MAX_UNIT_AUGMENTS) inheritedAugments.push(augId);
+        }
+        w.stack -= take;
+        need -= take;
+        if (w.stack <= 0) this.warehouse.splice(wi, 1); else wi++;
+      }
+    }
+
+    // 판이 꽉 찼는데 재료를 창고에서만 썼다면 완성품은 창고로 (재료 증발 방지)
+    if (!freedSlot && !this.canPlaceOrStack(recipe.resultId, track)) {
+      this.warehouse.push({ defId: recipe.resultId, stack: 1, augments: inheritedAugments.slice() });
+      return { slot: null, unit: null, placed: 1, toWarehouse: true, defId: recipe.resultId };
     }
 
     return this.addOrStackUnit(recipe.resultId, track, {
@@ -666,6 +691,42 @@ export class UnitManager {
       count: 1,
       inheritedAugments,
     });
+  }
+
+  /* ---------- 창고 ---------- */
+  storeUnit(slot, track) {
+    if (!slot || !slot.unit) return null;
+    const u = slot.unit;
+    const rec = { defId: u.defId, stack: u.stack, augments: [...u.augments] };
+    this.removeUnit(slot, track);
+    const max = UNIT_MAP[rec.defId].maxStack;
+    const same = rec.augments.length === 0 && max > 1
+      ? this.warehouse.find((w) => w.defId === rec.defId && w.augments.length === 0 && w.stack + rec.stack <= max)
+      : null;
+    if (same) same.stack += rec.stack; else this.warehouse.push(rec);
+    return rec;
+  }
+
+  retrieveFromWarehouse(index, track, preferredSlot = null) {
+    const rec = this.warehouse[index];
+    if (!rec) return null;
+    const res = this.addOrStackUnit(rec.defId, track, { preferredSlot, count: rec.stack, inheritedAugments: [...rec.augments] });
+    if (!res || !res.placed) return null;
+    if (res.placed >= rec.stack) this.warehouse.splice(index, 1);
+    else { rec.stack -= res.placed; rec.augments = []; }
+    return res;
+  }
+
+  warehouseSellValue(rec) {
+    return GRADES[UNIT_MAP[rec.defId].grade].sellPerUnit * rec.stack;
+  }
+
+  sellFromWarehouse(index) {
+    const rec = this.warehouse[index];
+    if (!rec) return 0;
+    const v = this.warehouseSellValue(rec);
+    this.warehouse.splice(index, 1);
+    return v;
   }
 
   removeUnit(slot, track) {
