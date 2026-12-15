@@ -1572,3 +1572,24 @@ body.debug .debug-panel { display: flex; }
 .codex-back-btn { margin-left: auto; margin-right: 8px; padding: 5px 10px; border-radius: 9px; border: 1.5px solid #7dd3fc; background: rgba(125, 211, 252, .12); color: #bfe6ff; font-weight: 800; font-size: 12px; cursor: pointer; }
 .codex-back-btn { white-space: nowrap; flex: none; }
 .codex-header h3 { flex: 1; min-width: 0; font-size: 13px; }
+
+/* ===== 폰: 맵 전체화면 + 투명 HUD 오버레이 + 말풍선 정보 ===== */
+@media (max-width: 600px) {
+  .app-shell { position: relative; }
+  .top-hud { position: absolute; top: 0; left: 0; right: 0; background: linear-gradient(to bottom, rgba(24, 14, 4, 0.55), rgba(24, 14, 4, 0)); border-bottom: 0; pointer-events: none; padding-bottom: 8px; }
+  .top-hud > * { pointer-events: auto; }
+  .hud-card { background: rgba(24, 28, 46, 0.55); border-color: rgba(255, 255, 255, 0.18); }
+  .faction-switch { background: rgba(24, 28, 46, 0.55); border-color: rgba(255, 255, 255, 0.18); }
+  .codex-toggle-btn { background: rgba(24, 28, 46, 0.55); }
+  .stage-wrap { height: 100%; }
+  .codex-drawer { top: 54px !important; }
+  .boss-banner { top: 58px; }
+  /* 정보 말풍선 */
+  .unit-info-bar.bubble { bottom: auto !important; max-width: calc(100% - 12px); width: max-content; padding: 6px 9px; gap: 6px; font-size: 10.5px; line-height: 1.35; background: rgba(20, 24, 42, 0.92); border-radius: 12px; justify-content: flex-start; right: auto !important; }
+  .unit-info-bar.bubble .unit-info-text { flex: 1 1 100%; }
+  .unit-info-bar.bubble .sell-btn, .unit-info-bar.bubble .synth-btn { padding: 4px 9px; font-size: 11px; }
+  /* 하단: 소환 버튼 얇게, 조합 아이콘 줄 가깝게 */
+  .summon-btn { min-height: 44px; font-size: 15px; min-width: 180px; padding-top: 6px; padding-bottom: 6px; }
+  .craft-ready-bar { bottom: calc(66px + env(safe-area-inset-bottom)) !important; }
+  .craft-ready-btn img { width: 30px; height: 30px; }
+}

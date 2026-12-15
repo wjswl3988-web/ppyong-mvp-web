@@ -30,10 +30,10 @@ export class LoopTrack {
     this.portrait = canvasWidth / canvasHeight < 0.85;
     const padX = Math.max(20, canvasWidth * 0.055);
     // 트랙 상단 중앙 주인공 듀오(냥아치 & 개야치) 대기 공간 확보
-    const padYTop = Math.max(54, canvasHeight * 0.095);
+    const padYTop = this.portrait ? Math.max(92, canvasHeight * 0.12) : Math.max(54, canvasHeight * 0.095);
     // 낮은 가로 화면(눕힌 폰): 소환 버튼을 옆으로 빼고 맵을 최대한 크게
     const shortLand = canvasHeight < 520 && canvasWidth > canvasHeight * 1.4;
-    const padYBottom = shortLand ? 16 : Math.max(90, canvasHeight * 0.155);
+    const padYBottom = shortLand ? 16 : (this.portrait ? Math.max(78, canvasHeight * 0.105) : Math.max(90, canvasHeight * 0.155));
 
     const availW = Math.max(260, canvasWidth - padX * 2);
     const availH = Math.max(220, canvasHeight - padYTop - padYBottom);
@@ -41,8 +41,12 @@ export class LoopTrack {
     const aspect = this.portrait ? 0.7 : (isNarrow ? 1.36 : 1.62);
     let w = Math.min(availW, 860);
     let h = w / aspect;
-    if (h > availH) {
-      h = Math.min(availH, this.portrait ? 900 : 540);
+    if (this.portrait) {
+      // 폰 세로: 가용 높이를 끝까지 쓰고, 가로는 화면 폭에 맞춤
+      h = Math.min(availH, 980);
+      w = Math.min(availW, h * 0.8, 640);
+    } else if (h > availH) {
+      h = Math.min(availH, 540);
       w = Math.min(availW, h * aspect);
     }
 
@@ -53,7 +57,9 @@ export class LoopTrack {
 
     const minDim = Math.min(this.width, this.height);
     this.cornerRadius = Math.round(minDim * 0.135);
-    this.laneWidth = Math.max(24, Math.min(44, Math.round(minDim * 0.102)));
+    this.laneWidth = this.portrait
+      ? Math.max(20, Math.min(30, Math.round(minDim * 0.075)))
+      : Math.max(24, Math.min(44, Math.round(minDim * 0.102)));
 
     this.topStraight = Math.max(0, this.width - 2 * this.cornerRadius);
     this.sideStraight = Math.max(0, this.height - 2 * this.cornerRadius);
@@ -77,15 +83,16 @@ export class LoopTrack {
     const cols = this.portrait ? 3 : 6;
     const rows = this.portrait ? 6 : 3;
 
-    const innerMarginX = this.laneWidth * 0.5 + 10;
-    const innerMarginTop = this.laneWidth * 0.5 + 10;
+    const mg = this.portrait ? 5 : 10;
+    const innerMarginX = this.laneWidth * 0.5 + mg;
+    const innerMarginTop = this.laneWidth * 0.5 + mg;
     // 피버 비트 바 임시 비활성화: 하단 여백도 균형 있게 최소화
-    const innerMarginBottom = this.laneWidth * 0.5 + 10;
+    const innerMarginBottom = this.laneWidth * 0.5 + mg;
 
     const innerW = Math.max(140, this.width - innerMarginX * 2);
     const innerH = Math.max(100, this.height - innerMarginTop - innerMarginBottom);
 
-    const gap = Math.max(5, Math.min(11, Math.round(Math.min(innerW, innerH) * 0.026)));
+    const gap = this.portrait ? 4 : Math.max(5, Math.min(11, Math.round(Math.min(innerW, innerH) * 0.026)));
     const maxSlotW = (innerW - gap * (cols - 1)) / cols;
     const maxSlotH = (innerH - gap * (rows - 1)) / rows;
     const slotSize = Math.max(26, Math.floor(Math.min(maxSlotW, maxSlotH, 120)));

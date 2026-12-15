@@ -512,6 +512,25 @@ export class Game {
     }
   }
 
+  // 폰: 선택한 유닛 바로 위(공간 없으면 아래)에 말풍선처럼 정보 표시
+  _placeInfoBubble(slot) {
+    const bar = this.ui.unitInfoBar;
+    const mobile = window.matchMedia('(max-width: 600px)').matches;
+    bar.classList.toggle('bubble', mobile);
+    if (!mobile || !slot) { bar.style.left = bar.style.top = bar.style.bottom = bar.style.transform = ''; return; }
+    const W = this.canvas.clientWidth;
+    const bw = Math.min(bar.offsetWidth || 260, W - 12);
+    const bh = bar.offsetHeight || 60;
+    let x = slot.cx - bw / 2;
+    x = Math.max(6, Math.min(W - bw - 6, x));
+    let y = slot.y - bh - 10;
+    if (y < 52) y = slot.y + slot.size + 6;
+    bar.style.left = `${x}px`;
+    bar.style.top = `${y}px`;
+    bar.style.bottom = 'auto';
+    bar.style.transform = 'none';
+  }
+
   _renderCodexPanel(inv) {
     const factionRecipes = getRecipesForFaction(this.faction);
     this.ui.codexTitle.textContent =
@@ -1134,6 +1153,8 @@ export class Game {
       }
       this.ui.btnSellUnit.textContent = `판매 (+${u.sellValue} G)`;
       this.ui.unitInfoBar.classList.remove('hidden');
+      this._placeInfoBubble(selSlot);
+      requestAnimationFrame(() => this._placeInfoBubble(selSlot));
     } else {
       this.ui.unitInfoBar.classList.add('hidden');
     }
