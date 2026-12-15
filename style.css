@@ -1563,3 +1563,12 @@ body.debug .debug-panel { display: flex; }
   .faction-pill { padding: 4px 5px; }
   .codex-toggle-btn { width: 30px; padding: 4px 5px; }
 }
+
+/* 도감: 재료 이름 → 해당 조합식으로 이동 */
+.codex-ing.nav { cursor: pointer; border-color: #7dd3fc; }
+.codex-ing.nav:active { transform: scale(.96); }
+.codex-flash { animation: codexFlash 1.8s ease-out; }
+@keyframes codexFlash { 0%, 60% { box-shadow: 0 0 0 3px #fde047, 0 0 24px rgba(253, 224, 71, .75); } 100% { box-shadow: 0 0 0 0 rgba(253, 224, 71, 0); } }
+.codex-back-btn { margin-left: auto; margin-right: 8px; padding: 5px 10px; border-radius: 9px; border: 1.5px solid #7dd3fc; background: rgba(125, 211, 252, .12); color: #bfe6ff; font-weight: 800; font-size: 12px; cursor: pointer; }
+.codex-back-btn { white-space: nowrap; flex: none; }
+.codex-header h3 { flex: 1; min-width: 0; font-size: 13px; }

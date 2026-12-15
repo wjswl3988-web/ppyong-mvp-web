@@ -526,7 +526,8 @@ export class Game {
       const canCraft = this.unitManager.canCraftRecipe(r, inv);
 
       const card = document.createElement('div');
-      card.className = `codex-item${canCraft ? ' ready' : ''}`;
+      card.className = `codex-item${canCraft ? ' ready' : ''}${this._codexFocusId === r.resultId ? ' codex-flash' : ''}`;
+      card.dataset.result = r.resultId;
       card.style.setProperty('--grade-color', g.color);
       if (resDef.grade === 'transcendent') card.classList.add('is-transcendent');
 
@@ -536,7 +537,8 @@ export class Game {
           const owned = inv[ing.id] || 0;
           const ok = owned >= ing.count;
           const mercTag = idef.side !== this.faction ? ' [용병]' : '';
-          return `<span class="codex-ing${ok ? ' ok' : ''}">${idef.name}${mercTag} ${owned}/${ing.count}</span>`;
+          const hasRec = factionRecipes.some((rr) => rr.resultId === ing.id);
+          return `<span class="codex-ing${ok ? ' ok' : ''}${hasRec ? ' nav' : ''}" data-ing="${ing.id}">${idef.name}${mercTag} ${owned}/${ing.count}${hasRec ? ' ›' : ''}</span>`;
         })
         .join('');
 
@@ -564,8 +566,57 @@ export class Game {
         card.appendChild(btn);
       }
 
+      card.querySelectorAll('.codex-ing').forEach((chip) => {
+        chip.addEventListener('click', () => this._codexGoto(chip.dataset.ing));
+      });
+
       this.ui.codexList.appendChild(card);
     }
+    this._updateCodexBack();
+  }
+
+  // 재료 이름을 누르면 그 유닛의 조합식 카드로 이동 (+ 돌아가기 스택)
+  _codexGoto(unitId) {
+    const list = this.ui.codexList;
+    let target = list.querySelector(`[data-result="${unitId}"]`);
+    if (!target) {
+      // 다른 진영 용병 등 현재 목록에 없으면: 기본 유닛이라 조합식이 없음
+      const nm = UNIT_MAP[unitId]?.name || '';
+      this._showBossBanner(`${nm}: 조합식이 없는 기본 유닛이에요`, 'down', 1.6);
+      return;
+    }
+    if (!this._codexNav) this._codexNav = [];
+    this._codexNav.push(list.scrollTop);
+    this._codexFocusId = unitId;
+    target.classList.add('codex-flash');
+    const top = list.scrollTop + target.getBoundingClientRect().top - list.getBoundingClientRect().top - 6;
+    list.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    clearTimeout(this._codexFlashTimer);
+    this._codexFlashTimer = setTimeout(() => {
+      this._codexFocusId = null;
+      list.querySelectorAll('.codex-flash').forEach((el) => el.classList.remove('codex-flash'));
+    }, 1800);
+    this._updateCodexBack();
+  }
+
+  _updateCodexBack() {
+    const head = this.ui.codexList.previousElementSibling;
+    if (!head) return;
+    let btn = head.querySelector('.codex-back-btn');
+    const has = this._codexNav && this._codexNav.length > 0;
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'codex-back-btn';
+      btn.textContent = '↩ 이전';
+      btn.addEventListener('click', () => {
+        const prev = this._codexNav && this._codexNav.pop();
+        if (prev != null) this.ui.codexList.scrollTo({ top: prev, behavior: 'smooth' });
+        this._updateCodexBack();
+      });
+      head.insertBefore(btn, head.querySelector('.codex-close-btn'));
+    }
+    btn.style.display = has ? '' : 'none';
   }
 
   _handleSlotClick(slot) {
