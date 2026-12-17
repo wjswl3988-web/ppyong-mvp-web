@@ -1674,6 +1674,7 @@ export class Game {
     if (curIdx >= 0 && curIdx !== this._storyObj) {
       if (this._storyObj >= 0) { sfx.play('new'); this._vibrate(20); }
       this._storyObj = curIdx;
+      document.body.classList.toggle('story-synth', curIdx === 1);
       const o = prog[curIdx].o;
       if (o.onStart) o.onStart(this);
       if (o.say) this._showBossBanner(o.say, 'down', 3.2);

@@ -72,9 +72,13 @@ export function buildStages(faction) {
       gold: 150, waves: 999,
       objectives: [
         { text: '유닛 소환 2번 하기', target: 2, value: (g) => g.stats.summon, hint: '아래 [유닛 소환] 버튼을 눌러요', say: '' },
-        { text: '3마리 겹친 유닛으로 [3합성] 하기', target: 1, value: (g) => g.stats.synth,
-          onStart: (g) => give(g, [{ id: firstCommon(me), count: 3 }]),
-          hint: '3마리 쌓인 유닛을 누르고 [3합성] 버튼!', say: '🎁 3마리 겹친 유닛 지급!' },
+        { text: '[3합성] 해보기 (3마리 → 한 단계 위 1마리)', target: 1, value: (g) => g.stats.synth,
+          onStart: (g) => {
+            give(g, [{ id: firstCommon(me), count: 3 }]);
+            const sl = g.track.slots.find((x) => x.unit && x.unit.canRandomSynthesize);
+            if (sl) { g.selectedSlotId = sl.id; g._syncHud(); g._renderFrame(); }
+          },
+          hint: '같은 유닛 3마리가 한 단계 위 등급의 랜덤 유닛 1마리로! 깜빡이는 [3합성] 버튼을 눌러요', say: '🎁 3마리 겹친 유닛 지급!' },
         { text: `[${nm(epicId)}] 조합하기`, target: 1, value: (g) => (g.stats.crafted.has(epicId) ? 1 : 0), recipe: recipeRow(epicId),
           onStart: (g) => give(g, gifts(epicNeeds)),
           hint: '재료가 모이면 [조합 가능!] 아이콘이 떠요. 눌러요', say: '🎁 조합 재료 지급!' },

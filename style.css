@@ -1817,3 +1817,4 @@ body.debug .debug-panel { display: flex; }
 .st-side button { flex: 1; padding: 8px; border-radius: 10px; border: 1.5px solid rgba(255,255,255,.2); background: transparent; color: #cbd5e1; font-weight: 800; cursor: pointer; }
 .st-side button.on { border-color: #facc15; background: rgba(250,204,21,.15); color: #fff; }
 .st-note { font-size: 12px; color: #94a3b8; margin: 0 0 8px; }
+body.story-synth .synth-btn:not(.hidden) { animation: tutPulse 0.9s ease-in-out infinite; box-shadow: 0 0 0 3px rgba(250, 204, 21, .6); }
