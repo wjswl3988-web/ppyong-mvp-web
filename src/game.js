@@ -1176,7 +1176,16 @@ export class Game {
     const tick = (now) => {
       const dt = Math.min((now - this._lastTimestamp) / 1000, 0.1);
       this._lastTimestamp = now;
-      this.elapsedAnimTime += dt;
+      this._advance(dt);
+      this._renderFrame();
+      this._rafId = requestAnimationFrame(tick);
+    };
+    this._rafId = requestAnimationFrame(tick);
+  }
+
+  // 한 프레임 진행(렌더 제외). 테스트/시뮬레이션에서 빠르게 돌릴 수 있도록 분리.
+  _advance(dt) {
+    this.elapsedAnimTime += dt;
 
       if (this.bossBannerTimer > 0) {
         this.bossBannerTimer = Math.max(0, this.bossBannerTimer - dt);
@@ -1241,11 +1250,6 @@ export class Game {
       } else if (this.state === 'augment_equip') {
         this.effects.update(dt);
       }
-
-      this._renderFrame();
-      this._rafId = requestAnimationFrame(tick);
-    };
-    this._rafId = requestAnimationFrame(tick);
   }
 
   _resetMatchState() {
