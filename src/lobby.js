@@ -61,6 +61,32 @@ export function initLobby({ onStart, onStory }) {
   const modalBody = document.getElementById('lobby-modal-body');
   const $ = (id) => document.getElementById(id);
 
+  // 메인 화면 뒤쪽에 신화 유닛들을 부채꼴로 세워 보여준다 (진영별로 좌/우)
+  (function buildMythics() {
+    const hero = root.querySelector('.lb-hero');
+    if (!hero || hero.querySelector('.lb-mythics')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'lb-mythics';
+    ['cat', 'dog'].forEach((side) => {
+      UNIT_ROSTER.filter((u) => u.side === side && u.grade === 'mythic').slice(0, 7).forEach((u, i) => {
+        const im = document.createElement('img');
+        im.src = u.spritePath; im.alt = ''; im.draggable = false; im.loading = 'lazy';
+        const back = i % 2 === 1;
+        im.className = `lb-my ${side} ${back ? 'back' : 'front'}`;
+        // 중앙의 두 주인공을 둘러싼 부채꼴(아치) 위에 배치: 바깥(아래) → 위쪽 순서
+        const t = i / 6; // 0..1
+        const ang = (side === 'cat' ? 178 - t * 58 : 2 + t * 58) * Math.PI / 180;
+        const px = 50 + 41 * Math.cos(ang);
+        const py = 4 + (back ? 6 : 0) + 56 * Math.sin(ang);
+        im.style.left = `${px}%`;
+        im.style.bottom = `${py}%`;
+        im.style.animationDelay = `${-(i * 0.7)}s`;
+        wrap.appendChild(im);
+      });
+    });
+    hero.insertBefore(wrap, hero.firstChild);
+  }());
+
   function refreshChips() {
     const s = getStats();
     const d = getDifficulty();
