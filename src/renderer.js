@@ -432,9 +432,10 @@ export class Renderer {
     if (selectedSlotId !== null) {
       const selectedSlot = track.getSlotById(selectedSlotId);
       if (selectedSlot && selectedSlot.unit) {
-        this._drawRangeCircle(ctx, selectedSlot.cx, selectedSlot.cy, range, {
-          fill: 'rgba(59, 130, 246, 0.13)',
-          stroke: 'rgba(96, 165, 250, 0.6)',
+        const rm = selectedSlot.unit.rangeMult ?? 1;
+        this._drawRangeCircle(ctx, selectedSlot.cx, selectedSlot.cy, range * rm, {
+          fill: rm > 1.05 ? 'rgba(168, 85, 247, 0.12)' : rm < 0.95 ? 'rgba(251, 146, 60, 0.16)' : 'rgba(59, 130, 246, 0.13)',
+          stroke: rm > 1.05 ? 'rgba(192, 132, 252, 0.75)' : rm < 0.95 ? 'rgba(253, 186, 116, 0.8)' : 'rgba(96, 165, 250, 0.6)',
           dashed: false,
         });
       }

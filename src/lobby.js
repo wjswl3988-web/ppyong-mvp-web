@@ -2,7 +2,7 @@
  * lobby.js — 로비 화면: 게임 시작 / 도감·도움말 / 내 기록 / 설정 / 스토리모드 / 난이도 / 랭킹 / 친구 / 우편함
  * 저장은 모두 이 기기(localStorage). 랭킹·친구·우편함은 서버 연결 전까지 이 기기 기준·준비 중 표시.
  */
-import { UNIT_ROSTER, RECIPES, GRADES } from './roster.js';
+import { UNIT_ROSTER, RECIPES, GRADES, rangeLabel } from './roster.js';
 import { MODES, getMode, setMode, todayRule, getCollection } from './meta.js';
 import { buildStages, getStoryProgress } from './story.js';
 
@@ -149,6 +149,7 @@ export function initLobby({ onStart, onStory }) {
     return `<div class="lb-detail" style="--gc:${GRADES[u.grade].color}"><img src="${u.spritePath}" alt=""><div>
       <b>${esc(u.name)}</b> <em>${GRADES[u.grade].label}</em>
       <p>${esc(u.skillDesc)}</p>
+      <p class="lb-rec">🎯 사거리: ${rangeLabel(u.rangeMult)} (×${u.rangeMult})</p>
       <p class="lb-rec">${rec ? '🔧 조합: ' + rec.ingredients.map((i) => `${esc(name(i.id))}${i.count > 1 ? ' ×' + i.count : ''}`).join(' + ') : '🎲 소환·합성으로 얻어요'}</p>
       ${usedIn.length ? `<p class="lb-rec">➡️ 재료로 쓰이는 곳: ${usedIn.map(esc).join(', ')}</p>` : ''}
     </div></div>`;

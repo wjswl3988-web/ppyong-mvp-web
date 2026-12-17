@@ -72,8 +72,36 @@ export const GRADES = {
   },
 };
 
+// 유닛별 사거리 배율 (기본 1.0). 근접형은 짧게(대신 피해 보정), 저격·포격·마법형은 길게.
+const RANGE_BY_ID = {
+  // 근접·격투 (짧은 사거리)
+  cat_munchkin: 0.75, dog_dachshund: 0.75, cat_exotic_boxer: 0.75, dog_bulldog_boxer: 0.75,
+  cat_exotic_champ: 0.75, dog_bulldog_champ: 0.75, cat_american_curl_wrestler: 0.75, dog_bichon_wrestler: 0.75,
+  cat_american_curl_champ: 0.75, dog_bichon_champ: 0.75, cat_cheese_double_champ: 0.8, dog_bulldog_double_champ: 0.8,
+  cat_bengal: 0.8, dog_dachshund_jiangshi: 0.8, cat_savannah_base: 0.8, cat_mainecoon_base: 0.8,
+  cat_bengal_ninja: 0.85, cat_nero_wukong: 0.85, dog_sapsal_hwarang: 0.85, cat_savannah_aztec: 0.9, dog_shiba_samurai: 0.85,
+  // 사격·저격·탐정
+  cat_tuxedo_gun: 1.3, dog_sigor_gun: 1.3, cat_tuxedo_007: 1.6, dog_sigor_sheriff: 1.4,
+  cat_abyssinian: 1.3, dog_bloodhound: 1.3, dog_doberman_yakuza: 1.3, dog_collie_mecha: 1.5,
+  dog_doberman_base: 1.4, cat_mainecoon_cannon: 1.5, dog_baekgu: 1.25, cat_vampire_tuxedo: 1.3, dog_yeomra_mastiff: 1.3,
+  // 마법·지원
+  cat_rusblue: 1.2, cat_rusblue_ice: 1.25, cat_sphynx_shaman: 1.25, cat_persian_scholar: 1.2, cat_persian_allnighter: 1.25,
+  dog_pomeranian_student: 1.2, dog_pomeranian_allnighter: 1.25, dog_collie_lab: 1.25, dog_husky_base: 1.2,
+  cat_rusblue_empress: 1.35, dog_husky_viking: 1.3, cat_sphynx_pharaoh: 1.4, cat_cornish_rex: 1.3, cat_gumiho_angora: 1.25,
+  cat_sphynx_sun_pharaoh: 1.35, dog_collie_golden_mecha: 1.4, cat_zeus_maine: 1.3, dog_thor_husky: 1.3,
+  cat_nezha_bengal: 1.2, dog_anubis_doberman: 1.3, cat_white_thorn: 1.2,
+  // 초월
+  cat_nyangachi: 1.5, dog_gaeyachi: 1.5,
+};
+export function rangeLabel(m) {
+  return m >= 1.4 ? '매우 넓음' : m >= 1.15 ? '넓음' : m >= 0.95 ? '보통' : '좁음 (근접)';
+}
+
 function def(id, name, grade, side, skillDesc, extra = {}) {
   const g = GRADES[grade];
+  const rm = extra.rangeMult ?? RANGE_BY_ID[id] ?? 1.0;
+  // 근접형은 짧은 사거리 보상으로 피해 +15%
+  const dmgBase = extra.damage ?? g.baseDamage;
   return {
     id,
     name,
@@ -82,12 +110,13 @@ function def(id, name, grade, side, skillDesc, extra = {}) {
     skillDesc,
     spritePath: `./assets/units/${id}.png`,
     maxStack: g.maxStack,
-    damage: extra.damage ?? g.baseDamage,
+    damage: rm < 0.95 ? Math.round(dmgBase * 1.15) : dmgBase,
     fireInterval: extra.fireInterval ?? g.baseInterval,
-    rangeMult: extra.rangeMult ?? 1.0,
     isGoldSupporter: Boolean(extra.isGoldSupporter),
     isLevitating: Boolean(extra.isLevitating),
     ...extra,
+    rangeMult: rm,
+    damage: rm < 0.95 ? Math.round(dmgBase * 1.15) : dmgBase,
   };
 }
 
