@@ -33,6 +33,7 @@
         <span class="hud-label">보유 코인</span>
         <span class="hud-value gold-text" id="gold-value">150 G</span>
       </div>
+      <button type="button" class="speed-btn" id="btn-speed" title="배속">⏩ x1</button>
       <button type="button" class="codex-toggle-btn" id="btn-toggle-codex">조합 도감 보기</button>
     </header>
 
@@ -170,8 +171,10 @@
         </div>
         <div class="lb-bottom">
           <p class="lb-best" id="lb-best">아직 기록 없음</p>
+          <p class="lb-rule" id="lb-rule"></p>
           <div class="lb-row">
             <button type="button" class="lb-chip" id="lb-diff"><small>난이도</small><b id="lb-diff-chip">⚔️ 보통</b></button>
+            <button type="button" class="lb-chip" id="lb-mode"><small>모드</small><b id="lb-mode-chip">🏆 정식 판</b></button>
             <button type="button" class="lb-chip locked" id="lb-story"><small>스토리</small><b>🔒 준비 중</b></button>
           </div>
           <button type="button" class="lb-start" id="lb-start">게임 시작</button>
@@ -240,14 +243,30 @@
               <span class="summary-label">최종 보유 코인</span>
               <span class="summary-val" id="stat-gold">0 G</span>
             </div>
+            <div class="summary-row"><span class="summary-label">버틴 시간</span><span class="summary-val" id="stat-time">0:00</span></div>
+            <div class="summary-row"><span class="summary-label">완성한 조합</span><span class="summary-val" id="stat-crafts">0번</span></div>
           </div>
-          <button type="button" class="restart-btn" id="btn-restart">다시 도전하기</button>
-          <button type="button" class="restart-btn ghost" id="btn-to-lobby">로비로</button>
+          <ul class="result-notes" id="result-notes"></ul>
+          <div class="result-btns">
+            <button type="button" class="restart-btn" id="btn-restart">⚡ 바로 다시 하기</button>
+            <button type="button" class="restart-btn revive hidden" id="btn-revive">💖 한 번 더 이어하기 (1회)</button>
+            <button type="button" class="restart-btn ghost" id="btn-to-lobby">로비로</button>
+          </div>
         </div>
       </div>
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=stage6b"></script>
+  <!-- 첫 판 안내 -->
+  <div class="tut-overlay hidden" id="tut-overlay">
+    <div class="tut-card">
+      <h2 id="tut-title"></h2>
+      <p id="tut-text"></p>
+      <div class="tut-dots" id="tut-dots"></div>
+      <div class="tut-btns"><button type="button" id="tut-skip" class="tut-skip">건너뛰기</button><button type="button" id="tut-next" class="tut-next">다음</button></div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js?v=stage6c"></script>
 </body>
 </html>

@@ -1,4 +1,6 @@
 import { getDifficulty, getSettings, recordRun } from './lobby.js';
+import { sfx } from './sfx.js';
+import { getMode, todayRule, addCollected, tutorialDone, setTutorialDone } from './meta.js';
 import { LoopTrack } from './track.js';
 import { EnemyManager } from './enemy.js';
 import { UnitManager, Unit } from './unit.js';
@@ -47,6 +49,14 @@ export class Game {
     this.WAVE_CLEAR_MAX_BONUS = 50;
     this.REROLL_COST = 30;
 
+    this.timeScale = 1;
+    this.runTime = 0;
+    this.craftCount = 0;
+    this.revives = 0;
+    this.seenIds = new Set();
+    this.rule = todayRule();
+    this.tutOpen = false;
+
     this.canvas = canvas;
     this.ui = ui;
 
@@ -71,7 +81,7 @@ export class Game {
     // 'faction_select' | 'running' | 'paused' | 'augment_pick' | 'augment_equip' | 'merc_pick' | 'merc_make_room' | 'gameover'
     this.state = 'faction_select';
     this.faction = 'dog'; // 'cat' (냥아치 파) | 'dog' (개야치 파)
-    this.gold = this.INITIAL_GOLD;
+    this.gold = this.INITIAL_GOLD + (this.rule.startGold || 0);
     this.wave = 1;
     this.waveTimer = this.WAVE_DURATION;
     this.totalKills = 0;
@@ -121,13 +131,32 @@ export class Game {
     };
   }
 
+  /** 새 유닛을 얻었을 때: 도감 등록 + 이번 판 기록 */
+  _collect(unit, slot) {
+    if (!unit) return;
+    this.seenIds.add(unit.defId);
+    if (addCollected(unit.defId) && slot) {
+      this.effects.spawnFloatingText(slot.cx, slot.cy - 36, '✨ NEW! 도감 등록', '#fde68a', 11);
+      sfx.play('new');
+      if (unit.grade === 'transcendent') this._showBossBanner(`🌟 초월 유닛 [${unit.name}] 첫 완성! 도감에 등록됐어요`, 'down', 3.2);
+    }
+  }
+
+  _gradeSfx(grade) {
+    if (grade === 'legendary' || grade === 'mythic' || grade === 'transcendent') { sfx.play('epic'); this._vibrate([30, 30, 80]); }
+    else if (grade === 'epic') { sfx.play('big'); this._vibrate(30); }
+    else sfx.play('craft');
+  }
+
   _showBossBanner(message, type = 'down', duration = 2.4) {
+    if (type === 'spawn') sfx.play('bossWarn');
     this.bossBannerMessage = message;
     this.bossBannerType = type;
     this.bossBannerTimer = duration;
   }
 
   _onEnemyKilled = (enemy, killerUnit = null) => {
+    sfx.play(enemy.isBoss ? 'bossDown' : 'kill');
     this.totalKills += 1;
     if (killerUnit) {
       killerUnit.killCount = (killerUnit.killCount || 0) + 1;
@@ -225,6 +254,7 @@ export class Game {
       this.effects.spawnExplosion(res.slot.cx, res.slot.cy, 72);
       this.effects.spawnFloatingText(res.slot.cx, res.slot.cy - 18, `합류! ${res.unit.name}`, g.color, 13);
       this.selectedSlotId = res.slot.id;
+      this._collect(res.unit, res.slot);
     }
 
     this.pendingMercDefId = null;
@@ -245,8 +275,10 @@ export class Game {
       this.state = 'running';
       this._lastTimestamp = performance.now();
     }
-    const label = faction === 'cat' ? '🐱 냥아치 파 (고양이 전용 풀)' : '🐶 개야치 파 (강아지 전용 풀)';
-    this._showBossBanner(`${label} 선택!`, 'down', 1.8);
+    this._showBossBanner(`${this.rule.icon} ${this.rule.label} · ${this.rule.desc}`, 'down', 3);
+    sfx.play('tap');
+    sfx.bgm(true);
+    this._maybeShowTutorial();
     this._renderUnitSpawnerMenu();
     this._refreshRecipesUI(true);
     this._syncHud();
@@ -298,6 +330,7 @@ export class Game {
     if (this.gold < this.SUMMON_COST) {
       const target = preferredSlot || { cx: this.track.cx, cy: this.track.cy };
       this.effects.spawnFloatingText(target.cx, target.cy - 14, `${this.SUMMON_COST}G 필요!`, '#f87171', 13);
+      sfx.play('deny');
       this._renderFrame();
       return;
     }
@@ -311,6 +344,8 @@ export class Game {
 
     this.gold -= this.SUMMON_COST;
     const g = GRADES[res.unit.grade];
+    if (res.unit.grade === 'common' || res.unit.grade === 'rare') sfx.play('summon'); else this._gradeSfx(res.unit.grade);
+    this._collect(res.unit, res.slot);
     const tag = res.unit.stack > 1 ? `${res.unit.name} x${res.unit.stack}!` : `${g.label} ${res.unit.name}!`;
     this.effects.spawnFloatingText(res.slot.cx, res.slot.cy - 18, tag, g.color, 12);
     this.selectedSlotId = res.slot.id;
@@ -331,6 +366,8 @@ export class Game {
     const g = GRADES[res.unit.grade];
     this.effects.spawnExplosion(res.slot.cx, res.slot.cy, 72);
     this.effects.spawnFloatingText(res.slot.cx, res.slot.cy - 20, `3합성! ${g.label} ${res.unit.name}`, g.color, 13);
+    if (res.unit.grade === 'common' || res.unit.grade === 'rare') sfx.play('merge'); else this._gradeSfx(res.unit.grade);
+    this._collect(res.unit, res.slot);
     this.selectedSlotId = res.slot.id;
     this._refreshRecipesUI(true);
     this._syncHud();
@@ -341,9 +378,13 @@ export class Game {
     if (this.state !== 'running' && this.state !== 'paused') return;
     const res = this.unitManager.craftRecipe(recipe, this.track);
     if (!res) return;
+    this.craftCount += 1;
 
     if (res.toWarehouse) {
       const wd = UNIT_MAP[res.defId];
+      this._gradeSfx(wd.grade);
+      this.seenIds.add(res.defId);
+      addCollected(res.defId);
       this._showBossBanner(`${GRADES[wd.grade].label} [${wd.name}] 조합 완성! (판이 가득 차서 창고로)`, 'down', 2.2);
       this._refreshRecipesUI(true);
       this._renderWarehouse();
@@ -356,6 +397,8 @@ export class Game {
     this.effects.spawnExplosion(res.slot.cx, res.slot.cy, 96);
     this.effects.spawnFloatingText(res.slot.cx, res.slot.cy - 22, `조합 완성! ${res.unit.name}`, g.color, 14);
     this._showBossBanner(`${g.label} [${res.unit.name}] 조합 완성!`, 'down', 2.0);
+    this._gradeSfx(res.unit.grade);
+    this._collect(res.unit, res.slot);
     this.selectedSlotId = res.slot.id;
     this._refreshRecipesUI(true);
     this._syncHud();
@@ -371,6 +414,7 @@ export class Game {
     const name = slot.unit.name;
     this.unitManager.storeUnit(slot, this.track);
     this.effects.spawnFloatingText(slot.cx, slot.cy - 14, '📦 창고로', '#bfe6ff', 12);
+    sfx.play('store');
     this.selectedSlotId = null;
     this._whFlash = true;
     this._refreshRecipesUI(true);
@@ -391,6 +435,8 @@ export class Game {
     }
   }
 
+  _rsCost(gid, lv) { return Math.round(researchAtkCost(gid, lv) * (this.rule.researchMul || 1) / 10) * 10; }
+
   _renderResearch() {
     const body = document.getElementById('rs-body');
     const rs = this.research;
@@ -400,7 +446,7 @@ export class Game {
       const gr = GRADES[gid];
       const lv = rs.atk[gid] || 0;
       const maxed = lv >= RESEARCH_MAX_ATK_LEVEL;
-      const cost = researchAtkCost(gid, lv);
+      const cost = this._rsCost(gid, lv);
       h += `<button type="button" class="rs-tile" data-atk="${gid}" data-cost="${maxed ? '' : cost}" style="--gc:${gr.color}">
         <span class="rs-t-name">${gr.label}</span>
         <span class="rs-t-lv">Lv ${lv}/${RESEARCH_MAX_ATK_LEVEL}</span>
@@ -422,7 +468,7 @@ export class Game {
     let min = Infinity;
     for (const gid of RESEARCH_GRADES) {
       const lv = rs.atk[gid] || 0;
-      if (lv < RESEARCH_MAX_ATK_LEVEL) min = Math.min(min, researchAtkCost(gid, lv));
+      if (lv < RESEARCH_MAX_ATK_LEVEL) min = Math.min(min, this._rsCost(gid, lv));
     }
     // 소환(2번)할 골드를 남기고도 살 수 있을 때만 알림 (초반부터 계속 켜져 있지 않게)
     return this.gold >= min + this.SUMMON_COST * 2;
@@ -451,10 +497,11 @@ export class Game {
     if (this.state !== 'running' && this.state !== 'paused') return;
     const lv = this.research.atk[gid] || 0;
     if (lv >= RESEARCH_MAX_ATK_LEVEL) return;
-    const cost = researchAtkCost(gid, lv);
+    const cost = this._rsCost(gid, lv);
     if (this.gold < cost) { this._showBossBanner(`골드가 부족해요 (${cost}G 필요)`, 'down', 1.0); return; }
     this.gold -= cost;
     this.research.atk[gid] = lv + 1;
+    sfx.play('upgrade');
     this._showBossBanner(`${GRADES[gid].label} 공격력 Lv${lv + 1}! (+${Math.round((lv + 1) * RESEARCH_ATK_PER_LEVEL * 100)}%)`, 'down', 1.3);
     this._renderResearch();
     this._syncHud();
@@ -462,7 +509,7 @@ export class Game {
 
   /* ---------- 리롤: 같은 등급의 다른 유닛으로 교체 (판매가 ×2 × 마리수) ---------- */
   _rerollCost(unit) {
-    return unit.gradeInfo.sellPerUnit * 2 * unit.stack;
+    return Math.round(unit.gradeInfo.sellPerUnit * 2 * unit.stack * (this.rule.rerollMul || 1) / 5) * 5;
   }
 
   _rerollSelectedUnit() {
@@ -482,6 +529,8 @@ export class Game {
     const g = GRADES[res.unit.grade];
     this.effects.spawnExplosion(slot.cx, slot.cy, 60);
     this.effects.spawnFloatingText(slot.cx, slot.cy - 18, `🎲 ${res.unit.name}!`, g.color, 13);
+    sfx.play('reroll');
+    this._collect(res.unit, slot);
     this._refreshRecipesUI(true);
     this._syncHud();
     this._renderFrame();
@@ -531,6 +580,7 @@ export class Game {
       return;
     }
     this.effects.spawnFloatingText(res.slot.cx, res.slot.cy - 14, '꺼냄!', '#86efac', 12);
+    sfx.play('tap');
     this._refreshRecipesUI(true);
     this._renderWarehouse();
     this._syncHud();
@@ -558,6 +608,7 @@ export class Game {
     this.unitManager.removeUnit(slot, this.track);
     this.gold += refund;
     this.effects.spawnFloatingText(slot.cx, slot.cy - 14, `+${refund}G 판매`, '#4ade80', 12);
+    sfx.play('sell');
     this.selectedSlotId = null;
 
     // 18칸 만석에서 용병 영입 대기 중이었다면 빈 칸 확보 즉시 용병 합류 완료!
@@ -611,6 +662,7 @@ export class Game {
     if (!ENABLE_AUGMENTS) {
       const total = baseReward + defenseBonus + supporterBonus.gold;
       this._showBossBanner(`WAVE ${this.wave} CLEAR!  +${total} G`, 'down', 2.0);
+      sfx.play('wave');
       this._startNextWave();
       return;
     }
@@ -671,8 +723,8 @@ export class Game {
 
     if (this.wave % this.BOSS_INTERVAL === 0) {
       this.waveTimer = this.BOSS_TIME_LIMIT;
-      this.enemyManager.spawnBoss(this.track);
-      this._showBossBanner(`WARNING! WAVE ${this.wave} BOSS 등장!`, 'spawn', 2.5);
+      const boss = this.enemyManager.spawnBoss(this.track);
+      this._showBossBanner(`WARNING! WAVE ${this.wave} BOSS · ${boss.trait.label}`, 'spawn', 3.2);
     }
 
     this.state = 'running';
@@ -1046,7 +1098,15 @@ export class Game {
       this._syncHud();
     });
 
-    this.ui.btnRestart.addEventListener('click', () => this.restart());
+    this.ui.btnRestart.addEventListener('click', () => this.restartSame());
+    document.getElementById('btn-revive')?.addEventListener('click', () => this._revive());
+    this._btnSpeed = document.getElementById('btn-speed');
+    this._btnSpeed?.addEventListener('click', () => {
+      this.timeScale = this.timeScale >= 3 ? 1 : this.timeScale + 1;
+      this._btnSpeed.textContent = `⏩ x${this.timeScale}`;
+      this._btnSpeed.classList.toggle('on', this.timeScale > 1);
+      sfx.play('tap');
+    });
 
     // 창고
     this._rsBtn = document.getElementById('btn-research');
@@ -1178,7 +1238,11 @@ export class Game {
     const tick = (now) => {
       const dt = Math.min((now - this._lastTimestamp) / 1000, 0.1);
       this._lastTimestamp = now;
-      this._advance(dt);
+      for (let k = 0; k < this.timeScale; k++) {
+        if (this.state !== 'running') break;
+        this._advance(dt);
+      }
+      if (this.state !== 'running') this._advance(dt);
       this._renderFrame();
       this._rafId = requestAnimationFrame(tick);
     };
@@ -1193,7 +1257,8 @@ export class Game {
         this.bossBannerTimer = Math.max(0, this.bossBannerTimer - dt);
       }
 
-      if (this.state === 'running') {
+      if (this.state === 'running' && !this.tutOpen) {
+        this.runTime += dt;
         this.effects.update(dt);
         this.waveTimer = Math.max(0, this.waveTimer - dt);
         this.heroDuo.update(dt, this.track);
@@ -1255,7 +1320,13 @@ export class Game {
   }
 
   _resetMatchState() {
+    this.applyDifficulty();
     this._runRecorded = false;
+    this._resultShown = false;
+    this.runTime = 0;
+    this.craftCount = 0;
+    this.revives = 0;
+    this.seenIds = new Set();
     this.gameOverReason = '';
     this.victory = false;
     this.enemyManager.reset();
@@ -1288,9 +1359,18 @@ export class Game {
 
   applyDifficulty() {
     const d = getDifficulty();
-    this.enemyManager.baseSpeed = 120 * d.speed;
+    const r = (this.rule = todayRule());
+    this.MAX_WAVE = getMode().maxWave;
+    this.SUMMON_COST = r.summonCost || 50;
+    this.KILL_GOLD = Math.round(5 * (r.killGoldMul || 1));
+    this.enemyManager.baseSpeed = 120 * d.speed * (r.enemySpeed || 1);
     this.enemyManager.baseMaxHp = 100;
     this.enemyManager.diffHp = d.hp;
+    this.enemyManager.ruleHp = r.enemyHp || 1;
+    this.enemyManager.hpGrowth = d.growth || 1.17;
+    Unit.ruleMults = r.dmg || {};
+    const kh = document.querySelector('#btn-summon .key-hint');
+    if (kh) kh.textContent = `${this.SUMMON_COST} G`;
   }
 
   _vibrate(ms) {
@@ -1423,20 +1503,118 @@ export class Game {
     this.ui.btnGotoBoss.disabled = isGameOver || isFactionSelect;
 
     this.ui.gameoverOverlay.classList.toggle('hidden', !isGameOver);
-    if (isGameOver) {
-      if (!this._runRecorded) {
-        this._runRecorded = true;
-        recordRun({ wave: this.wave, kills: this.totalKills, victory: this.victory, faction: this.faction });
-      }
-      const title = this.ui.gameoverOverlay.querySelector('.gameover-title');
-      if (title) title.textContent = this.victory ? 'VICTORY!' : 'GAME OVER';
-      this.ui.gameoverReason.textContent = this.victory
-        ? `🎉 ${this.MAX_WAVE}웨이브 최종 보스를 처치했습니다!`
-        : (this.gameOverReason || `트랙 적 수 한도 초과! (${count} / ${this.ENEMY_LIMIT})`);
-      this.ui.statWave.textContent = `WAVE ${this.wave}`;
-      this.ui.statKills.textContent = `${this.totalKills} 마리`;
-      this.ui.statGold.textContent = `${this.gold} G`;
+    if (isGameOver && !this._resultShown) {
+      this._resultShown = true;
+      this._showResult();
     }
+  }
+
+  /* ---------- 결과 화면 ---------- */
+  _showResult() {
+    sfx.bgm(false);
+    sfx.play(this.victory ? 'win' : 'over');
+    this._vibrate(this.victory ? [60, 40, 60, 40, 120] : [120]);
+    let prevBest = 0;
+    if (!this._runRecorded) {
+      this._runRecorded = true;
+      prevBest = recordRun({ wave: this.wave, kills: this.totalKills, victory: this.victory, faction: this.faction }) || 0;
+    }
+    const $ = (id) => document.getElementById(id);
+    const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    const title = this.ui.gameoverOverlay.querySelector('.gameover-title');
+    if (title) title.textContent = this.victory ? 'VICTORY!' : 'GAME OVER';
+    this.ui.gameoverReason.textContent = this.victory
+      ? `🎉 ${this.MAX_WAVE}웨이브 최종 보스를 처치했어요!`
+      : (this.gameOverReason || `트랙 적 수 한도 초과! (${this.enemyManager.count} / ${this.ENEMY_LIMIT})`);
+    const isNew = this.wave > prevBest && prevBest > 0;
+    this.ui.statWave.innerHTML = `WAVE ${this.wave}${isNew ? ' <em class="new-rec">🎉 신기록!</em>' : ''}`;
+    this.ui.statKills.textContent = `${this.totalKills} 마리`;
+    this.ui.statGold.textContent = `${this.gold} G`;
+    $('stat-time').textContent = mmss(this.runTime);
+    $('stat-crafts').textContent = `${this.craftCount}번`;
+
+    // 아쉬움 포인트: 보스 체력 / 초월 진행도
+    const lines = [];
+    const boss = this.enemyManager.enemies.find((e) => e.isBoss);
+    if (!this.victory && boss) {
+      const pct = Math.max(1, Math.ceil((boss.hp / boss.maxHp) * 100));
+      lines.push(`👹 보스 체력이 <b>${pct}%</b> 남았어요${pct <= 25 ? ' — 거의 다 왔어요!' : ''}`);
+    } else if (!this.victory) {
+      const nextBoss = Math.ceil((this.wave + 1) / this.BOSS_INTERVAL) * this.BOSS_INTERVAL;
+      if (nextBoss <= this.MAX_WAVE) lines.push(`🎯 다음 보스는 WAVE ${nextBoss} (${nextBoss - this.wave}웨이브 남음)`);
+    }
+    const topId = this.faction === 'cat' ? 'cat_nyangachi' : 'dog_gaeyachi';
+    const topRec = RECIPES.find((r) => r.resultId === topId);
+    if (topRec) {
+      const have = topRec.ingredients.filter((i) => this.seenIds.has(i.id)).length;
+      const topName = UNIT_MAP[topId]?.name || '초월';
+      if (this.seenIds.has(topId)) lines.push(`🌟 초월 유닛 <b>${topName}</b> 완성!`);
+      else lines.push(`🌟 초월 [${topName}] 재료 신화 <b>${have}/${topRec.ingredients.length}</b> 완성`);
+    }
+    // 놓친 선택 힌트
+    const full = this.track.slots.every((sl) => sl.unit);
+    const labLv = Object.values(this.research.atk).reduce((a, b) => a + b, 0);
+    if (this.gold >= 400 && full) lines.push('💡 칸이 가득 차서 골드 <b>' + this.gold + 'G</b>가 남았어요. 약한 유닛은 판매/📦창고로 자리를 비워보세요');
+    else if (this.gold >= 400) lines.push('💡 남은 골드 <b>' + this.gold + 'G</b> — 🔬연구소나 🎲리롤에 써보세요');
+    else if (labLv === 0 && this.wave >= 8) lines.push('💡 🔬연구소를 한 번도 안 썼어요. 공격력이 +15%씩 올라요!');
+    lines.push(`${this.rule.icon} 오늘의 규칙: <b>${this.rule.label}</b> — ${this.rule.desc}`);
+    $('result-notes').innerHTML = lines.map((l) => `<li>${l}</li>`).join('');
+    const rv = $('btn-revive');
+    if (rv) rv.classList.toggle('hidden', this.victory || this.revives >= 1);
+  }
+
+  /** 이어하기(1회): 적을 정리하고 같은 웨이브에서 계속 — 나중에 보상형 광고 자리 */
+  _revive() {
+    if (this.state !== 'gameover' || this.victory || this.revives >= 1) return;
+    this.revives += 1;
+    this.enemyManager.enemies = this.enemyManager.enemies.filter((e) => e.isBoss);
+    if (this.enemyManager.enemies.length) this.waveTimer = Math.max(this.waveTimer, 30);
+    else this.waveTimer = Math.max(this.waveTimer, 15);
+    this.gameOverReason = '';
+    this._runRecorded = false;
+    this._resultShown = false;
+    this.state = 'running';
+    this._lastTimestamp = performance.now();
+    sfx.bgm(true);
+    sfx.play('upgrade');
+    this._showBossBanner('💖 이어하기! 적을 정리했어요', 'down', 2);
+    this._syncHud();
+    this._renderFrame();
+  }
+
+  /** 같은 진영으로 바로 다시 시작 */
+  restartSame() {
+    const f = this.faction;
+    this.applyDifficulty();
+    this._resetMatchState();
+    this.state = 'faction_select';
+    this._selectFaction(f, { resetBoard: true });
+  }
+
+  /* ---------- 첫 판 안내 ---------- */
+  _maybeShowTutorial() {
+    if (tutorialDone() || this.tutOpen) return;
+    const steps = [
+      ['🎲 소환', '아래 <b>유닛 소환</b> 버튼으로 유닛을 뽑아요. 한 칸에는 같은 유닛이 3마리까지 겹쳐요.'],
+      ['✋ 드래그', '유닛을 끌어서 다른 칸에 놓으면 <b>자리 바꾸기·합치기</b>예요. 같은 유닛 3마리가 모이면 <b>3합성</b>으로 한 단계 위가 돼요!'],
+      ['✨ 조합', '재료가 모이면 <b>조합 가능!</b> 아이콘이 떠요. 눌러서 강한 유닛을 만들고, <b>📖</b>에서 레시피를 확인해요.'],
+      ['💰 골드', '골드는 소환 · <b>🔬연구소</b>(공격력 강화) · <b>🎲리롤</b> · <b>📦창고</b>에 써요. 10·20·30웨이브엔 보스가 와요. 칸이 가득 차면 약한 유닛은 팔아요!'],
+    ];
+    const ov = document.getElementById('tut-overlay');
+    if (!ov) return;
+    let i = 0;
+    this.tutOpen = true;
+    const render = () => {
+      document.getElementById('tut-title').innerHTML = steps[i][0];
+      document.getElementById('tut-text').innerHTML = steps[i][1];
+      document.getElementById('tut-dots').innerHTML = steps.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
+      document.getElementById('tut-next').textContent = i === steps.length - 1 ? '시작하기!' : '다음';
+    };
+    const close = () => { ov.classList.add('hidden'); this.tutOpen = false; setTutorialDone(true); sfx.play('tap'); this._lastTimestamp = performance.now(); };
+    document.getElementById('tut-next').onclick = () => { sfx.play('tap'); if (i >= steps.length - 1) close(); else { i += 1; render(); } };
+    document.getElementById('tut-skip').onclick = close;
+    render();
+    ov.classList.remove('hidden');
   }
 
   _renderFrame() {

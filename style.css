@@ -1696,3 +1696,63 @@ body.debug .debug-panel { display: flex; }
 .reroll-btn { padding: 5px 10px; border-radius: 7px; border: 1.5px solid #86efac; background: rgba(134, 239, 172, 0.15); color: #d1fae5; font-size: 11px; font-weight: 800; cursor: pointer; }
 .reroll-btn.cant { opacity: .55; border-color: #6b7280; color: #9ca3af; }
 .reroll-btn.hidden { display: none; }
+
+/* ===== 배속 버튼 ===== */
+.speed-btn { flex: none; padding: 6px 10px; border-radius: 10px; border: 1.5px solid rgba(250, 204, 21, .5); background: rgba(24, 28, 46, .6); color: #fde68a; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.speed-btn.on { background: rgba(250, 204, 21, .25); border-color: #facc15; color: #fff; }
+@media (max-width: 600px) { .speed-btn { padding: 4px 6px; font-size: 11px; border-radius: 9px; height: 30px; } }
+
+/* ===== 결과 화면 확장 ===== */
+.gameover-modal { max-height: 94vh; overflow-y: auto; overscroll-behavior: contain; min-width: min(92vw, 340px); max-width: min(94vw, 420px); }
+.gameover-summary { width: 100%; }
+.new-rec { font-style: normal; color: #fde047; font-size: 13px; margin-left: 4px; animation: tutPulse 1s ease-in-out infinite; }
+.result-notes { list-style: none; margin: 4px 0 2px; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 5px; text-align: left; }
+.result-notes li { font-size: 12.5px; line-height: 1.45; color: #dbe4ff; background: rgba(255, 255, 255, .06); border-radius: 9px; padding: 6px 10px; }
+.result-notes b { color: #fde68a; }
+.restart-btn.revive { background: #8b5cf6; }
+.restart-btn.revive:hover { background: #7c3aed; }
+.restart-btn.ghost { background: transparent; border: 1.5px solid #64748b; color: #cbd5e1; }
+.gameover-modal .restart-btn { width: 100%; }
+@media (max-height: 520px) {
+  .gameover-modal { padding: 12px 18px; gap: 6px; }
+  .gameover-title { font-size: 26px; }
+  .gameover-sub { font-size: 12px; }
+  .result-notes li { font-size: 11.5px; padding: 4px 8px; }
+  .gameover-modal .restart-btn { padding: 8px 14px; font-size: 14px; }
+}
+
+/* ===== 첫 판 안내 ===== */
+.tut-overlay { position: fixed; inset: 0; z-index: 9500; display: flex; align-items: flex-end; justify-content: center; padding: 0 12px calc(18px + env(safe-area-inset-bottom)); background: rgba(6, 8, 18, .55); }
+.tut-card { width: min(94vw, 400px); background: linear-gradient(180deg, #232a49, #181d36); border: 2px solid #facc15; border-radius: 18px; padding: 16px 18px 14px; box-shadow: 0 14px 40px rgba(0, 0, 0, .6); text-align: center; color: #eef2ff; }
+.tut-card h2 { font-size: 20px; margin: 0 0 8px; color: #fde047; }
+.tut-card p { font-size: 14px; line-height: 1.55; margin: 0 0 12px; color: #dbe4ff; }
+.tut-card b { color: #fde68a; }
+.tut-dots { display: flex; justify-content: center; gap: 6px; margin-bottom: 12px; }
+.tut-dots i { width: 8px; height: 8px; border-radius: 50%; background: #475569; }
+.tut-dots i.on { background: #facc15; width: 18px; border-radius: 6px; }
+.tut-btns { display: flex; gap: 8px; }
+.tut-btns button { flex: 1; padding: 10px; border-radius: 11px; font-size: 15px; font-weight: 800; cursor: pointer; border: 0; }
+.tut-next { background: #facc15; color: #1f2937; }
+.tut-skip { background: transparent; border: 1.5px solid #64748b !important; color: #94a3b8; flex: .5 !important; }
+@keyframes tutPulse { 50% { transform: scale(1.12); } }
+@media (max-height: 520px) { .tut-overlay { align-items: center; } .tut-card { padding: 10px 14px; } .tut-card p { font-size: 12.5px; margin-bottom: 8px; } .tut-card h2 { font-size: 16px; margin-bottom: 4px; } }
+
+/* ===== 로비: 오늘의 규칙 / 수집 ===== */
+.lb-rule { margin: 0 0 6px; font-size: 12px; color: #fde68a; text-align: center; background: rgba(250, 204, 21, .1); border: 1px solid rgba(250, 204, 21, .3); border-radius: 10px; padding: 5px 10px; }
+.lb-rule b { color: #fff; }
+.lb-collect { margin: 0 0 8px; font-size: 13px; color: #e2e8f0; }
+.lb-collect small { color: #94a3b8; font-size: 11px; }
+.lb-unit.nog img { filter: grayscale(1) brightness(.55); opacity: .75; }
+.lb-unit.got::after { content: '✔'; position: absolute; top: 2px; right: 4px; font-size: 10px; color: #86efac; }
+.lb-unit { position: relative; }
+.gameover-overlay { overflow-y: auto; align-items: flex-start !important; }
+.gameover-modal { margin: auto; }
+@media (max-height: 520px) {
+  .gameover-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; padding: 6px 10px; }
+  .gameover-summary .summary-row { font-size: 12px; padding: 2px 0; }
+  .gameover-modal { max-width: min(94vw, 520px); }
+  .gameover-modal .restart-btn { width: auto; flex: 1; }
+}
+.result-btns { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+@media (max-height: 520px) { .result-btns { flex-direction: row; } .result-notes li:nth-child(n+4) { display: none; } }
+@media (max-height: 520px) { .result-notes li:nth-child(n+3) { display: none; } .gameover-modal .restart-btn { font-size: 13px; padding: 8px 6px; white-space: nowrap; } .gameover-modal { padding: 8px 16px; } .gameover-title { font-size: 22px; } .gameover-summary .summary-row { font-size: 11px; } }

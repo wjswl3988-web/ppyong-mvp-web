@@ -3,6 +3,7 @@
  * 저장은 모두 이 기기(localStorage). 랭킹·친구·우편함은 서버 연결 전까지 이 기기 기준·준비 중 표시.
  */
 import { UNIT_ROSTER, RECIPES, GRADES } from './roster.js';
+import { MODES, getMode, setMode, todayRule, getCollection } from './meta.js';
 
 const KEY_STATS = 'ppyong_stats_v1';
 const KEY_DIFF = 'ppyong_diff_v1';
@@ -10,10 +11,10 @@ const KEY_SET = 'ppyong_settings_v1';
 const KEY_MAIL = 'ppyong_mail_read_v1';
 
 export const DIFFICULTIES = [
-  { id: 'easy', label: '쉬움', icon: '🌱', hp: 0.75, speed: 1.0, desc: '적 체력 -25% · 처음 해보는 사람에게' },
-  { id: 'normal', label: '보통', icon: '⚔️', hp: 1.0, speed: 1.0, desc: '기본 난이도' },
-  { id: 'hard', label: '어려움', icon: '🔥', hp: 1.5, speed: 1.08, desc: '적 체력 +50% · 이동속도 +8%' },
-  { id: 'nightmare', label: '악몽', icon: '💀', hp: 2.4, speed: 1.15, desc: '적 체력 +140% · 이동속도 +15%' },
+  { id: 'easy', label: '쉬움', icon: '🌱', hp: 0.75, growth: 1.15, speed: 1.0, desc: '적 체력 -25% · 처음 해보는 사람에게' },
+  { id: 'normal', label: '보통', icon: '⚔️', hp: 1.0, growth: 1.17, speed: 1.0, desc: '기본 난이도' },
+  { id: 'hard', label: '어려움', icon: '🔥', hp: 1.5, growth: 1.185, speed: 1.08, desc: '적 체력 +50% · 이동속도 +8%' },
+  { id: 'nightmare', label: '악몽', icon: '💀', hp: 2.4, growth: 1.2, speed: 1.15, desc: '적 체력 +140% · 이동속도 +15%' },
 ];
 
 const MAILS = [
@@ -37,6 +38,7 @@ function getStats() {
 /** 게임 종료 시 호출: 기록 저장 */
 export function recordRun({ wave, kills, victory, faction }) {
   const s = getStats();
+  const prevBest = s.bestWave;
   s.plays += 1;
   s.kills += kills;
   s.bestWave = Math.max(s.bestWave, wave);
@@ -44,6 +46,7 @@ export function recordRun({ wave, kills, victory, faction }) {
   s.runs.unshift({ wave, kills, victory: !!victory, faction, diff: getDifficulty().id, t: Date.now() });
   s.runs = s.runs.slice(0, 50);
   write(KEY_STATS, s);
+  return prevBest;
 }
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -62,6 +65,10 @@ export function initLobby({ onStart }) {
     const d = getDifficulty();
     $('lb-best').textContent = s.bestWave ? `최고 WAVE ${s.bestWave}` : '아직 기록 없음';
     $('lb-diff-chip').textContent = `${d.icon} ${d.label}`;
+    const m = getMode();
+    $('lb-mode-chip').textContent = `${m.icon} ${m.label}`;
+    const r = todayRule();
+    $('lb-rule').innerHTML = `${r.icon} 오늘의 규칙 · <b>${r.label}</b> — ${r.desc}`;
     const unread = MAILS.filter((m) => !read(KEY_MAIL, []).includes(m.id)).length;
     $('lb-mail-dot').classList.toggle('hidden', unread === 0);
     $('lb-mail-dot').textContent = unread;
@@ -82,13 +89,15 @@ export function initLobby({ onStart }) {
   function codexHtml(side, openId) {
     const grades = ['transcendent', 'mythic', 'legendary', 'epic', 'rare', 'common'];
     const units = UNIT_ROSTER.filter((u) => u.side === side);
-    let h = `<div class="lb-tabs"><button data-codex="cat" class="${side === 'cat' ? 'on' : ''}">🐱 냥아치</button><button data-codex="dog" class="${side === 'dog' ? 'on' : ''}">🐶 개야치</button></div>`;
+    const col = getCollection();
+    const mine = units.filter((u) => col.has(u.id)).length;
+    let h = `<p class="lb-collect">🗂 수집 <b>${mine}</b> / ${units.length} <small>(직접 만나본 유닛만 불이 켜져요)</small></p><div class="lb-tabs"><button data-codex="cat" class="${side === 'cat' ? 'on' : ''}">🐱 냥아치</button><button data-codex="dog" class="${side === 'dog' ? 'on' : ''}">🐶 개야치</button></div>`;
     for (const g of grades) {
       const list = units.filter((u) => u.grade === g);
       if (!list.length) continue;
       h += `<h4 class="lb-grade" style="color:${GRADES[g].color}">${GRADES[g].label} <small>${list.length}</small></h4><div class="lb-grid">`;
       for (const u of list) {
-        h += `<button class="lb-unit ${u.id === openId ? 'sel' : ''}" data-unit="${u.id}" style="--gc:${GRADES[g].color}"><img src="${u.spritePath}" alt="" loading="lazy"><span>${esc(u.name.replace(/\(.*\)/, '').trim())}</span></button>`;
+        h += `<button class="lb-unit ${u.id === openId ? 'sel' : ''} ${col.has(u.id) ? 'got' : 'nog'}" data-unit="${u.id}" style="--gc:${GRADES[g].color}"><img src="${u.spritePath}" alt="" loading="lazy"><span>${esc(u.name.replace(/\(.*\)/, '').trim())}</span></button>`;
       }
       h += '</div>';
     }
@@ -211,6 +220,12 @@ export function initLobby({ onStart }) {
     modalBody.querySelectorAll('[data-diff]').forEach((b) => b.addEventListener('click', () => { write(KEY_DIFF, b.dataset.diff); openDifficulty(); refreshChips(); }));
   }
 
+  function openMode() {
+    const cur = getMode().id;
+    openModal('모드 선택', `<div class="lb-diffs">${MODES.map((m) => `<button class="lb-diff ${m.id === cur ? 'on' : ''}" data-mode="${m.id}"><span class="ic">${m.icon}</span><div><b>${m.label}</b><small>${m.desc}</small></div><i>${m.id === cur ? '✔' : ''}</i></button>`).join('')}</div>`);
+    modalBody.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.mode); openMode(); refreshChips(); }));
+  }
+
   /* ---------- 우편함 ---------- */
   function openMail() {
     const readIds = read(KEY_MAIL, []);
@@ -224,7 +239,7 @@ export function initLobby({ onStart }) {
     const row = (k, label, sub, dis) => `<label class="lb-switch ${dis ? 'dis' : ''}"><div><b>${label}</b><small>${sub}</small></div><input type="checkbox" data-set="${k}" ${st[k] ? 'checked' : ''} ${dis ? 'disabled' : ''}><span></span></label>`;
     openModal('설정', `
       ${row('vibrate', '진동', '합성·보스 처치 때 진동 (지원 기기만)')}
-      ${row('sound', '소리', '효과음이 추가되면 여기서 켜고 꺼요', true)}
+      ${row('sound', '소리', '효과음 · 배경음을 켜고 꺼요')}
       ${row('debug', '개발자 버튼 보기', '테스트용 버튼(골드 +500 등)을 게임 화면에 표시')}
       <button class="lb-danger" id="lb-reset">🗑 저장 데이터 초기화 (기록·설정)</button>
       <p class="lb-note">버전 프로토타입 · 데이터는 이 기기에만 저장돼요.</p>`);
@@ -255,5 +270,6 @@ export function initLobby({ onStart }) {
   $('lb-settings').addEventListener('click', openSettings);
   $('lb-story').addEventListener('click', () => soon('스토리 모드', '📖', '꿈속 골목에서 벌어지는 냥아치와 개야치의 이야기! 챕터를 깨며 새 캐릭터를 만나는 모드예요.'));
   $('lb-diff').addEventListener('click', openDifficulty);
+  $('lb-mode').addEventListener('click', openMode);
   refreshChips();
 }

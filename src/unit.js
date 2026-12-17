@@ -34,9 +34,10 @@ function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
 export class Unit {
   // 연구소 공격력 강화 레벨 (등급별). 게임이 매 판 갱신한다.
   static researchLevels = {};
+  static ruleMults = {}; // 오늘의 규칙: 등급별 공격력 배율
 
   get researchMult() {
-    return 1 + (Unit.researchLevels[this.grade] || 0) * RESEARCH_ATK_PER_LEVEL;
+    return (1 + (Unit.researchLevels[this.grade] || 0) * RESEARCH_ATK_PER_LEVEL) * (Unit.ruleMults[this.grade] || 1);
   }
 
   // 모든 공격 계산이 이 값을 쓰므로 연구소 배율이 자동으로 적용된다

@@ -130,6 +130,9 @@ export class Enemy {
   update(dt, track, onDotKill = null) {
     if (this.isDead) return;
 
+    // 보스 재생
+    if (this.regenPct > 0 && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * this.regenPct * dt);
+
     // 상태이상 타이머 갱신
     if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
     if (this.freezeTimer > 0) this.freezeTimer = Math.max(0, this.freezeTimer - dt);
@@ -267,7 +270,7 @@ export class EnemyManager {
 
   get currentMaxHp() {
     const m = 1 + ((this.diffHp ?? 1) - 1) * this.diffRamp;
-    return Math.round(this.baseMaxHp * m * Math.pow(EnemyManager.HP_GROWTH, this.wave - 1));
+    return Math.round(this.baseMaxHp * m * (this.ruleHp ?? 1) * Math.pow(this.hpGrowth ?? EnemyManager.HP_GROWTH, this.wave - 1));
   }
 
   spawnOne(track, distanceOffset = 0) {
@@ -290,17 +293,28 @@ export class EnemyManager {
     return enemy;
   }
 
+  // 보스마다 개성: 10 질주 / 20 철갑 / 30 재생 / 40 광폭(전부)
+  static bossTrait(wave) {
+    if (wave >= 40) return { id: 'berserk', label: '광폭 — 빠르고 단단하고 회복까지!', speed: 1.2, armor: 30, regen: 0.003 };
+    if (wave >= 30) return { id: 'regen', label: '재생 — 시간이 지나면 체력을 회복해요', speed: 1, armor: 0, regen: 0.005 };
+    if (wave >= 20) return { id: 'iron', label: '철갑 — 방어력이 아주 높아요', speed: 1, armor: 45, regen: 0 };
+    return { id: 'rush', label: '질주 — 평소보다 훨씬 빨라요', speed: 1.45, armor: 0, regen: 0 };
+  }
+
   spawnBoss(track) {
-    const bossHp = Math.round(this.currentMaxHp * 16);
+    const trait = EnemyManager.bossTrait(this.wave);
+    const bossHp = Math.round(this.currentMaxHp * 13);
     const boss = new Enemy(this._nextId++, {
       distance: 0,
-      speed: Math.round((this.baseSpeed + (this.wave - 1) * 3) * 0.72),
+      speed: Math.round((this.baseSpeed + (this.wave - 1) * 3) * 0.72 * trait.speed),
       radius: 30,
       maxHp: bossHp,
-      armor: 32 + this.wave * 4,
+      armor: 32 + this.wave * 4 + trait.armor,
       isBoss: true,
       kind: 'bath',
     });
+    boss.trait = trait;
+    boss.regenPct = trait.regen;
     this.enemies.push(boss);
     return boss;
   }
