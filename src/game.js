@@ -51,6 +51,8 @@ export class Game {
 
     this.timeScale = 1;
     this.runTime = 0;
+    this.summonCount = 0;
+    this.noStackStreak = 0;
     this.craftCount = 0;
     this.revives = 0;
     this.seenIds = new Set();
@@ -335,7 +337,9 @@ export class Game {
       return;
     }
 
-    const res = this.unitManager.summonRandom(this.track, preferredSlot, this.faction, this.wave);
+    // 안전장치: 초반 2·4번째 소환, 그리고 4번 연속 겹치지 않으면 겹치는 유닛이 나오게
+    const forceDup = this.summonCount === 1 || this.summonCount === 3 || this.noStackStreak >= 4;
+    const res = this.unitManager.summonRandom(this.track, preferredSlot, this.faction, this.wave, 0, forceDup);
     if (!res) {
       this.effects.spawnFloatingText(this.track.cx, this.track.cy, '18칸이 가득 찼습니다! 유닛을 판매하세요', '#f87171', 13);
       this._renderFrame();
@@ -343,6 +347,8 @@ export class Game {
     }
 
     this.gold -= this.SUMMON_COST;
+    this.summonCount += 1;
+    this.noStackStreak = res.unit.stack > 1 ? 0 : this.noStackStreak + 1;
     const g = GRADES[res.unit.grade];
     if (res.unit.grade === 'common' || res.unit.grade === 'rare') sfx.play('summon'); else this._gradeSfx(res.unit.grade);
     this._collect(res.unit, res.slot);
@@ -1324,6 +1330,8 @@ export class Game {
     this._runRecorded = false;
     this._resultShown = false;
     this.runTime = 0;
+    this.summonCount = 0;
+    this.noStackStreak = 0;
     this.craftCount = 0;
     this.revives = 0;
     this.seenIds = new Set();

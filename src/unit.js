@@ -568,8 +568,15 @@ export class UnitManager {
     return lastAffectedSlot ? { slot: lastAffectedSlot, unit: lastAffectedSlot.unit, placed: count - remaining } : null;
   }
 
-  summonRandom(track, preferredSlot = null, faction = 'dog', wave = 99, luck = 0) {
-    const def = rollSummonUnitDef(faction, wave, luck);
+  // 초반 안전장치: 이미 보드에 있고 더 겹칠 수 있는 일반/희귀 유닛 하나를 고른다
+  pickDuplicateCandidate() {
+    const c = this.units.filter((u) => (u.grade === 'common' || u.grade === 'rare') && u.canStackMore);
+    return c.length ? c[Math.floor(Math.random() * c.length)].defId : null;
+  }
+
+  summonRandom(track, preferredSlot = null, faction = 'dog', wave = 99, luck = 0, forceDup = false) {
+    const dupId = forceDup ? this.pickDuplicateCandidate() : null;
+    const def = dupId ? UNIT_MAP[dupId] : rollSummonUnitDef(faction, wave, luck);
     if (!this.canPlaceOrStack(def.id, track)) return null;
     return this.addOrStackUnit(def.id, track, { preferredSlot, count: 1 });
   }

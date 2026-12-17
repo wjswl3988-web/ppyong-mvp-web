@@ -522,7 +522,7 @@ export function applyUnitSkillOnHit({
       // 닥스훈트 로켓 착탄 시 소형 폭발(AoE) + 미세 넉백
       _forEnemiesInRadius(hitX, hitY, 56, enemies, track, (e) => {
         if (e !== target) {
-          const k = e.takeDamage(dmg * 0.55);
+          const k = e.takeDamage(dmg * 0.15);
           if (k && onEnemyKilled) onEnemyKilled(e, unit);
         }
         e.applyKnockback(22);
