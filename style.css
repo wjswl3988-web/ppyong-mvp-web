@@ -1828,3 +1828,5 @@ body.story-synth .synth-btn:not(.hidden) { animation: tutPulse 0.9s ease-in-out 
 @keyframes lbFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 .lb-mythics::before { content: ''; position: absolute; left: 50%; bottom: 8%; width: 96%; height: 78%; transform: translateX(-50%); background: radial-gradient(ellipse at 50% 70%, rgba(255, 200, 120, .22), rgba(150, 90, 255, .15) 48%, transparent 74%); }
 .lb-char { z-index: 2; }
+/* 세로 화면: 주인공을 조금 줄여서 위쪽 신화 줄이 가려지지 않게 */
+@media (max-aspect-ratio: 4/5) { .lb-char { height: min(36vh, 54vw, 300px); } }

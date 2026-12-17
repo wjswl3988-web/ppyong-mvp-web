@@ -89,7 +89,7 @@ export function initLobby({ onStart, onStory }) {
       const xs = [9, 21, 33, 44];
       ['cat', 'dog'].forEach((side) => pick(side).forEach((u, i) => {
         const x = side === 'cat' ? xs[i] : 100 - xs[i];
-        add(u, side, x, 60 + (i % 2) * 7, 19, i % 2 === 1);
+        add(u, side, x, 66 + (i % 2) * 6, 17, i % 2 === 1);
       }));
     }
     hero.insertBefore(wrap, hero.firstChild);
