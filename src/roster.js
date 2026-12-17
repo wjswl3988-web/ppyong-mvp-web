@@ -884,6 +884,7 @@ export const SUMMON_UNLOCK_WAVE = { epic: 5, legendary: 10 };
  */
 export const RESEARCH_ATK_PER_LEVEL = 0.10;
 export const RESEARCH_MAX_ATK_LEVEL = 10;
+export const RESEARCH_GRADES = ['common', 'rare', 'epic', 'legendary', 'mythic'];
 export const RESEARCH_ATK_BASE_COST = { common: 100, rare: 150, epic: 250, legendary: 400, mythic: 600, transcendent: 800 };
 export const RESEARCH_LUCK_COSTS = [200, 350, 550, 800, 1100]; // Lv0→1 … Lv4→5
 export const RESEARCH_MAX_LUCK = RESEARCH_LUCK_COSTS.length;

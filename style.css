@@ -1670,3 +1670,26 @@ body.debug .debug-panel { display: flex; }
 .research-btn.ready .rs-alert { display: block; }
 @keyframes rsPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 211, 77, 0.8), 0 4px 12px rgba(0, 0, 0, 0.4); } 50% { box-shadow: 0 0 0 9px rgba(255, 211, 77, 0), 0 4px 12px rgba(0, 0, 0, 0.4); } }
 @media (max-height: 520px) and (min-aspect-ratio: 13/10) { .research-btn { right: auto; left: -122px; } }
+
+/* 연구소 v2: 칸을 누르면 바로 강화 */
+.rs-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+.rs-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 6px 9px; border-radius: 14px; border: 2.5px solid var(--gc); background: linear-gradient(#41295f, #33204f); color: #fff; cursor: pointer; transition: transform .08s; }
+.rs-tile:active { transform: scale(.96); }
+.rs-tile.cant { opacity: .55; }
+.rs-tile.maxed { opacity: .8; border-style: dashed; }
+.rs-t-name { font-weight: 900; font-size: 15px; color: var(--gc); }
+.rs-t-lv { font-size: 11px; color: #cfc2ea; }
+.rs-t-pct { font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.rs-tile .rs-bar { width: 86%; }
+.rs-t-cost { margin-top: 3px; padding: 4px 12px; border-radius: 999px; background: linear-gradient(#ffd34d, #f59e0b); color: #3a2656; font-weight: 900; font-size: 13px; }
+.rs-tile.cant .rs-t-cost { background: #4b4560; color: #b0a8c8; }
+.rs-tile.luck { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; padding: 10px 16px; }
+.rs-tile.luck .rs-bar { width: 60px; }
+.rs-rates { font-size: 12px; line-height: 1.6; color: #d8cdf0; padding: 4px 2px; } .rs-rates b { color: #ffe08a; } .rs-rates small { color: #9c8fba; font-size: 10.5px; }
+.rs-tiles { grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.rs-tile { padding: 7px 3px 7px; gap: 1px; border-width: 2px; border-radius: 12px; }
+.rs-t-name { font-size: 14px; } .rs-t-lv { font-size: 10px; } .rs-t-pct { font-size: 15px; }
+.rs-t-cost { padding: 3px 8px; font-size: 11.5px; margin-top: 2px; }
+.rs-tile.luck { padding: 8px 14px; }
+.rs-note { font-size: 10.5px; }
+.rs-body { gap: 6px; }
