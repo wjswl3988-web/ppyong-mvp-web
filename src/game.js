@@ -23,6 +23,7 @@ import {
   RESEARCH_MAX_LUCK,
   researchAtkCost,
   getSummonRates,
+  COMMON_MIN_RATE,
   SUMMON_UNLOCK_WAVE,
 } from './roster.js';
 import { preloadFiveStepAssets } from './animator.js';
@@ -419,7 +420,7 @@ export class Game {
         const diff = nxt ? nxt[id] - cur[id] : 0;
         return `<div class="rs-rate" style="--gc:${color}"><span>${label}${locked ? ' 🔒' : ''}</span><b>${pct(cur[id])}</b>${nxt ? `<em class="${diff >= 0 ? 'up' : 'down'}">${diff >= 0 ? '▲' : '▼'} ${pct(Math.abs(diff))}</em>` : '<em>MAX</em>'}</div>`;
       };
-      h += `<p class="rs-note">소환 확률을 올려요. 일반은 줄고 희귀 이상이 늘어요. (영웅 ${SUMMON_UNLOCK_WAVE.epic}웨이브·전설 ${SUMMON_UNLOCK_WAVE.legendary}웨이브부터 나옴, 🔒는 아직 잠김)</p>
+      h += `<p class="rs-note">소환 확률을 올려요. 일반은 줄고 희귀 이상이 늘어요. <b>일반은 최소 ${Math.round(COMMON_MIN_RATE * 100)}%</b>는 남아요(합성 재료). (영웅 ${SUMMON_UNLOCK_WAVE.epic}웨이브·전설 ${SUMMON_UNLOCK_WAVE.legendary}웨이브부터 나옴, 🔒는 아직 잠김)</p>
         <div class="rs-lv">행운 Lv ${lv}/${RESEARCH_MAX_LUCK}</div>
         ${row('common', '일반', GRADES.common.color)}${row('rare', '희귀', GRADES.rare.color)}${row('epic', '영웅', GRADES.epic.color)}${row('legendary', '전설', GRADES.legendary.color)}
         <button type="button" class="rs-buy wide" data-luck="1" data-cost="${nxt ? RESEARCH_LUCK_COSTS[lv] : ''}" ${nxt ? '' : 'disabled'}>${nxt ? `행운 강화 ${RESEARCH_LUCK_COSTS[lv]}G` : 'MAX'}</button>`;

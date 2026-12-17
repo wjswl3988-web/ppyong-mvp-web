@@ -892,12 +892,23 @@ export function researchAtkCost(grade, level) {
   return Math.round((RESEARCH_ATK_BASE_COST[grade] || 200) * (1 + level * 0.8) / 10) * 10;
 }
 
+// 일반 유닛은 3합성 재료이므로, 행운을 아무리 올려도 이 비율 밑으로는 내려가지 않는다
+export const COMMON_MIN_RATE = 0.35;
+
 export function getSummonRates(luck = 0) {
   const L = Math.max(0, Math.min(RESEARCH_MAX_LUCK, luck));
-  const legendary = SUMMON_RATES.legendary + 0.01 * L;
-  const epic = SUMMON_RATES.epic + 0.03 * L;
-  const rare = SUMMON_RATES.rare + 0.04 * L;
-  return { legendary, epic, rare, common: 1 - legendary - epic - rare };
+  let legendary = SUMMON_RATES.legendary + 0.01 * L;
+  let epic = SUMMON_RATES.epic + 0.03 * L;
+  let rare = SUMMON_RATES.rare + 0.04 * L;
+  let common = 1 - legendary - epic - rare;
+  if (common < COMMON_MIN_RATE) {
+    // 부족한 만큼을 희귀 이상 비율에서 같은 비례로 덜어내 일반 최소치를 보장
+    const hi = legendary + epic + rare;
+    const k = (1 - COMMON_MIN_RATE) / hi;
+    legendary *= k; epic *= k; rare *= k;
+    common = COMMON_MIN_RATE;
+  }
+  return { legendary, epic, rare, common };
 }
 
 export function rollSummonUnitDef(faction = 'dog', wave = 99, luck = 0) {
