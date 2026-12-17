@@ -882,15 +882,15 @@ export const SUMMON_UNLOCK_WAVE = { epic: 5, legendary: 10 };
  *  - 등급별 공격력: 레벨당 +10% (최대 Lv10 = ×2.0). 비용 = 등급 기본값 × (1 + 현재레벨 × 0.8)
  *  - 행운(소환 확률): 레벨당 일반 -8%p → 희귀 +4 / 영웅 +3 / 전설 +1 (최대 Lv5)
  */
-export const RESEARCH_ATK_PER_LEVEL = 0.10;
+export const RESEARCH_ATK_PER_LEVEL = 0.15;
 export const RESEARCH_MAX_ATK_LEVEL = 10;
 export const RESEARCH_GRADES = ['common', 'rare', 'epic', 'legendary', 'mythic'];
-export const RESEARCH_ATK_BASE_COST = { common: 100, rare: 150, epic: 250, legendary: 400, mythic: 600, transcendent: 800 };
+export const RESEARCH_ATK_BASE_COST = { common: 80, rare: 120, epic: 200, legendary: 320, mythic: 480, transcendent: 800 };
 export const RESEARCH_LUCK_COSTS = [200, 350, 550, 800, 1100]; // Lv0→1 … Lv4→5
 export const RESEARCH_MAX_LUCK = RESEARCH_LUCK_COSTS.length;
 
 export function researchAtkCost(grade, level) {
-  return Math.round((RESEARCH_ATK_BASE_COST[grade] || 200) * (1 + level * 0.8) / 10) * 10;
+  return Math.round((RESEARCH_ATK_BASE_COST[grade] || 200) * (1 + level * 0.6) / 10) * 10;
 }
 
 // 일반 유닛은 3합성 재료이므로, 행운을 아무리 올려도 이 비율 밑으로는 내려가지 않는다

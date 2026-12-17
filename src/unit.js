@@ -3,6 +3,7 @@ import {
   UNIT_MAP,
   RECIPES,
   pickRandomUnitByGrade,
+  UNITS_BY_GRADE,
   rollSummonUnitDef,
   RESEARCH_ATK_PER_LEVEL,
   getRecipesForFaction,
@@ -739,6 +740,25 @@ export class UnitManager {
     const v = this.warehouseSellValue(rec);
     this.warehouse.splice(index, 1);
     return v;
+  }
+
+  // 리롤: 같은 등급(일반~전설)의 다른 유닛으로 교체. 마리 수 유지
+  canReroll(unit) {
+    return ['common', 'rare', 'epic', 'legendary'].includes(unit.grade);
+  }
+
+  rerollSlot(slot, track, faction) {
+    const old = slot.unit;
+    if (!old || !this.canReroll(old)) return null;
+    const pool = (UNITS_BY_GRADE[old.grade] || []).filter((d) => d.side === faction && d.id !== old.defId);
+    if (!pool.length) return null;
+    const def = pool[Math.floor(Math.random() * pool.length)];
+    const unit = new Unit(this._nextId++, { slotId: slot.id, defId: def.id, stack: old.stack });
+    slot.unit = unit;
+    this.units = this.units.filter((x) => x !== old);
+    this.units.push(unit);
+    this.recomputeAdjacencyBuffs(track);
+    return { slot, unit };
   }
 
   removeUnit(slot, track) {

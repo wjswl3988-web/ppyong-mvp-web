@@ -12,8 +12,8 @@ const KEY_MAIL = 'ppyong_mail_read_v1';
 export const DIFFICULTIES = [
   { id: 'easy', label: '쉬움', icon: '🌱', hp: 0.75, speed: 1.0, desc: '적 체력 -25% · 처음 해보는 사람에게' },
   { id: 'normal', label: '보통', icon: '⚔️', hp: 1.0, speed: 1.0, desc: '기본 난이도' },
-  { id: 'hard', label: '어려움', icon: '🔥', hp: 1.35, speed: 1.08, desc: '적 체력 +35% · 이동속도 +8%' },
-  { id: 'nightmare', label: '악몽', icon: '💀', hp: 1.8, speed: 1.15, desc: '적 체력 +80% · 이동속도 +15%' },
+  { id: 'hard', label: '어려움', icon: '🔥', hp: 1.5, speed: 1.08, desc: '적 체력 +50% · 이동속도 +8%' },
+  { id: 'nightmare', label: '악몽', icon: '💀', hp: 2.4, speed: 1.15, desc: '적 체력 +140% · 이동속도 +15%' },
 ];
 
 const MAILS = [

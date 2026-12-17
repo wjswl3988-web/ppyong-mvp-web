@@ -230,7 +230,10 @@ export class Enemy {
 }
 
 export class EnemyManager {
-  constructor({ baseSpawnInterval = 0.85, baseSpeed = 120, baseMaxHp = 100 } = {}) {
+  static HP_GROWTH = 1.17; // 웨이브당 체력 증가율
+  static DIFF_RAMP_WAVES = 8; // 난이도 배수가 100% 적용되는 웨이브
+  constructor({ baseSpawnInterval = 0.85, baseSpeed = 120, baseMaxHp = 100, diffHp = 1 } = {}) {
+    this.diffHp = diffHp;
     this.baseSpawnInterval = baseSpawnInterval;
     this.baseSpeed = baseSpeed;
     this.baseMaxHp = baseMaxHp;
@@ -254,11 +257,17 @@ export class EnemyManager {
   }
 
   get currentSpawnInterval() {
-    return Math.max(0.24, this.baseSpawnInterval * Math.pow(0.88, this.wave - 1));
+    return Math.max(0.3, this.baseSpawnInterval * Math.pow(0.93, this.wave - 1));
+  }
+
+  // 난이도 배수는 초반(1~RAMP웨이브)에 서서히 적용 → 어려움/악몽 초반 절벽 방지
+  get diffRamp() {
+    return Math.min(1, (this.wave - 1) / EnemyManager.DIFF_RAMP_WAVES);
   }
 
   get currentMaxHp() {
-    return Math.round(this.baseMaxHp * Math.pow(1.3, this.wave - 1));
+    const m = 1 + ((this.diffHp ?? 1) - 1) * this.diffRamp;
+    return Math.round(this.baseMaxHp * m * Math.pow(EnemyManager.HP_GROWTH, this.wave - 1));
   }
 
   spawnOne(track, distanceOffset = 0) {

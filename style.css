@@ -1693,3 +1693,6 @@ body.debug .debug-panel { display: flex; }
 .rs-tile.luck { padding: 8px 14px; }
 .rs-note { font-size: 10.5px; }
 .rs-body { gap: 6px; }
+.reroll-btn { padding: 5px 10px; border-radius: 7px; border: 1.5px solid #86efac; background: rgba(134, 239, 172, 0.15); color: #d1fae5; font-size: 11px; font-weight: 800; cursor: pointer; }
+.reroll-btn.cant { opacity: .55; border-color: #6b7280; color: #9ca3af; }
+.reroll-btn.hidden { display: none; }

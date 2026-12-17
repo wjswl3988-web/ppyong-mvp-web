@@ -20,8 +20,6 @@ import {
   RESEARCH_ATK_PER_LEVEL,
   RESEARCH_GRADES,
   RESEARCH_MAX_ATK_LEVEL,
-  RESEARCH_LUCK_COSTS,
-  RESEARCH_MAX_LUCK,
   researchAtkCost,
   getSummonRates,
   COMMON_MIN_RATE,
@@ -60,7 +58,8 @@ export class Game {
     this.enemyManager = new EnemyManager({
       baseSpawnInterval: 0.85,
       baseSpeed: 120 * diff.speed,
-      baseMaxHp: Math.round(100 * diff.hp),
+      baseMaxHp: 100,
+      diffHp: diff.hp,
     });
     this.unitManager = new UnitManager();
     this.projectileManager = new ProjectileManager();
@@ -303,7 +302,7 @@ export class Game {
       return;
     }
 
-    const res = this.unitManager.summonRandom(this.track, preferredSlot, this.faction, this.wave, this.research.luck);
+    const res = this.unitManager.summonRandom(this.track, preferredSlot, this.faction, this.wave);
     if (!res) {
       this.effects.spawnFloatingText(this.track.cx, this.track.cy, '18칸이 가득 찼습니다! 유닛을 판매하세요', '#f87171', 13);
       this._renderFrame();
@@ -396,7 +395,7 @@ export class Game {
     const body = document.getElementById('rs-body');
     const rs = this.research;
     const pct = (v) => `${(v * 100).toFixed(1).replace(/\.0$/, '')}%`;
-    let h = '<p class="rs-note">칸을 누르면 바로 강화돼요! 이번 판에서만 적용 · 레벨당 공격력 +10% (최대 Lv10)</p><div class="rs-tiles">';
+    let h = '<p class="rs-note">칸을 누르면 바로 강화돼요! 이번 판에서만 적용 · 레벨당 공격력 +15% (최대 Lv10)</p><div class="rs-tiles">';
     for (const gid of RESEARCH_GRADES) {
       const gr = GRADES[gid];
       const lv = rs.atk[gid] || 0;
@@ -410,21 +409,9 @@ export class Game {
         <span class="rs-t-cost">${maxed ? 'MAX' : `⬆ ${cost}G`}</span>
       </button>`;
     }
-    const llv = rs.luck;
-    const lmax = llv >= RESEARCH_MAX_LUCK;
-    const cur = getSummonRates(llv);
-    const lcost = lmax ? '' : RESEARCH_LUCK_COSTS[llv];
-    h += `<button type="button" class="rs-tile luck" data-luck="1" data-cost="${lcost}" style="--gc:#86efac">
-        <span class="rs-t-name">🍀 행운</span>
-        <span class="rs-t-lv">Lv ${llv}/${RESEARCH_MAX_LUCK}</span>
-        <b class="rs-t-pct">소환 확률↑</b>
-        <span class="rs-bar"><i style="width:${(llv / RESEARCH_MAX_LUCK) * 100}%"></i></span>
-        <span class="rs-t-cost">${lmax ? 'MAX' : `⬆ ${lcost}G`}</span>
-      </button></div>
-      <div class="rs-rates">소환 확률 · 일반 <b>${pct(cur.common)}</b> · 희귀 <b>${pct(cur.rare)}</b> · 영웅 <b>${pct(cur.epic)}</b>${this.wave < SUMMON_UNLOCK_WAVE.epic ? '🔒' : ''} · 전설 <b>${pct(cur.legendary)}</b>${this.wave < SUMMON_UNLOCK_WAVE.legendary ? '🔒' : ''}<br><small>일반은 최소 ${Math.round(COMMON_MIN_RATE * 100)}%는 남아요(합성 재료) · 🔒=아직 안 나오는 등급</small></div>`;
+    h += '</div>';
     body.innerHTML = h;
     body.querySelectorAll('[data-atk]').forEach((b) => b.addEventListener('click', () => this._buyResearchAtk(b.dataset.atk, b)));
-    body.querySelectorAll('[data-luck]').forEach((b) => b.addEventListener('click', () => this._buyResearchLuck(b)));
     this._refreshResearchButtons();
   }
 
@@ -437,7 +424,6 @@ export class Game {
       const lv = rs.atk[gid] || 0;
       if (lv < RESEARCH_MAX_ATK_LEVEL) min = Math.min(min, researchAtkCost(gid, lv));
     }
-    if (rs.luck < RESEARCH_MAX_LUCK) min = Math.min(min, RESEARCH_LUCK_COSTS[rs.luck]);
     // 소환(2번)할 골드를 남기고도 살 수 있을 때만 알림 (초반부터 계속 켜져 있지 않게)
     return this.gold >= min + this.SUMMON_COST * 2;
   }
@@ -474,17 +460,31 @@ export class Game {
     this._syncHud();
   }
 
-  _buyResearchLuck(el = null) {
+  /* ---------- 리롤: 같은 등급의 다른 유닛으로 교체 (판매가 ×2 × 마리수) ---------- */
+  _rerollCost(unit) {
+    return unit.gradeInfo.sellPerUnit * 2 * unit.stack;
+  }
+
+  _rerollSelectedUnit() {
     if (this.state !== 'running' && this.state !== 'paused') return;
-    const lv = this.research.luck;
-    if (lv >= RESEARCH_MAX_LUCK) return;
-    const cost = RESEARCH_LUCK_COSTS[lv];
-    if (this.gold < cost) { this._showBossBanner(`골드가 부족해요 (${cost}G 필요)`, 'down', 1.0); return; }
+    if (this.selectedSlotId === null) return;
+    const slot = this.track.getSlotById(this.selectedSlotId);
+    if (!slot || !slot.unit || !this.unitManager.canReroll(slot.unit)) return;
+    const cost = this._rerollCost(slot.unit);
+    if (this.gold < cost) {
+      this.effects.spawnFloatingText(slot.cx, slot.cy - 14, `${cost}G 필요!`, '#f87171', 13);
+      this._renderFrame();
+      return;
+    }
+    const res = this.unitManager.rerollSlot(slot, this.track, this.faction);
+    if (!res) return;
     this.gold -= cost;
-    this.research.luck = lv + 1;
-    this._showBossBanner(`행운 Lv${lv + 1}! 희귀 이상이 더 잘 나와요`, 'down', 1.5);
-    this._renderResearch();
+    const g = GRADES[res.unit.grade];
+    this.effects.spawnExplosion(slot.cx, slot.cy, 60);
+    this.effects.spawnFloatingText(slot.cx, slot.cy - 18, `🎲 ${res.unit.name}!`, g.color, 13);
+    this._refreshRecipesUI(true);
     this._syncHud();
+    this._renderFrame();
   }
 
   _toggleWarehouse(force = null) {
@@ -1063,6 +1063,8 @@ export class Game {
     this._whBtn.addEventListener('click', () => this._toggleWarehouse());
     document.getElementById('wh-close').addEventListener('click', () => this._toggleWarehouse(false));
     document.getElementById('btn-store-unit').addEventListener('click', () => this._storeSelectedUnit());
+    this._btnReroll = document.getElementById('btn-reroll-unit');
+    this._btnReroll.addEventListener('click', () => this._rerollSelectedUnit());
 
     // 캔버스 포인터 이벤트 (클릭 + 드래그 합치기/자리 맞교환)
     this.canvas.addEventListener('pointerdown', (e) => {
@@ -1257,7 +1259,7 @@ export class Game {
     this.gameOverReason = '';
     this.victory = false;
     this.enemyManager.reset();
-    this.research = { atk: {}, luck: 0 };
+    this.research = { atk: {} };
     this._rsHinted = false;
     Unit.researchLevels = this.research.atk;
     this.unitManager.reset(this.track);
@@ -1287,7 +1289,8 @@ export class Game {
   applyDifficulty() {
     const d = getDifficulty();
     this.enemyManager.baseSpeed = 120 * d.speed;
-    this.enemyManager.baseMaxHp = Math.round(100 * d.hp);
+    this.enemyManager.baseMaxHp = 100;
+    this.enemyManager.diffHp = d.hp;
   }
 
   _vibrate(ms) {
@@ -1391,6 +1394,13 @@ export class Game {
         this.ui.btnSynthUnit.textContent = `3합성 → ${nextLabel}`;
       }
       this.ui.btnSellUnit.textContent = `판매 (+${u.sellValue} G)`;
+      const canRe = this.unitManager.canReroll(u) && !isMercMakeRoom;
+      this._btnReroll.classList.toggle('hidden', !canRe);
+      if (canRe) {
+        const rc = this._rerollCost(u);
+        this._btnReroll.textContent = `🎲 리롤 ${rc}G`;
+        this._btnReroll.classList.toggle('cant', this.gold < rc);
+      }
       this.ui.unitInfoBar.classList.remove('hidden');
       this._placeInfoBubble(selSlot);
       requestAnimationFrame(() => this._placeInfoBubble(selSlot));
