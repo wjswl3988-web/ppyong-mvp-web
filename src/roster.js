@@ -877,12 +877,36 @@ const JOKER_IDS = new Set(['cat_savannah_base', 'dog_baekgu', 'cat_calico_gold',
 // 웨이브 잠금: 영웅은 5웨이브부터, 전설은 10웨이브(첫 보스)부터 뽑기에서 나옴. 잠긴 등급 확률은 희귀/일반으로 흘러감
 export const SUMMON_UNLOCK_WAVE = { epic: 5, legendary: 10 };
 
-export function rollSummonUnitDef(faction = 'dog', wave = 99) {
+/**
+ * 연구소(판 안 골드 강화)
+ *  - 등급별 공격력: 레벨당 +10% (최대 Lv10 = ×2.0). 비용 = 등급 기본값 × (1 + 현재레벨 × 0.8)
+ *  - 행운(소환 확률): 레벨당 일반 -8%p → 희귀 +4 / 영웅 +3 / 전설 +1 (최대 Lv5)
+ */
+export const RESEARCH_ATK_PER_LEVEL = 0.10;
+export const RESEARCH_MAX_ATK_LEVEL = 10;
+export const RESEARCH_ATK_BASE_COST = { common: 100, rare: 150, epic: 250, legendary: 400, mythic: 600, transcendent: 800 };
+export const RESEARCH_LUCK_COSTS = [200, 350, 550, 800, 1100]; // Lv0→1 … Lv4→5
+export const RESEARCH_MAX_LUCK = RESEARCH_LUCK_COSTS.length;
+
+export function researchAtkCost(grade, level) {
+  return Math.round((RESEARCH_ATK_BASE_COST[grade] || 200) * (1 + level * 0.8) / 10) * 10;
+}
+
+export function getSummonRates(luck = 0) {
+  const L = Math.max(0, Math.min(RESEARCH_MAX_LUCK, luck));
+  const legendary = SUMMON_RATES.legendary + 0.01 * L;
+  const epic = SUMMON_RATES.epic + 0.03 * L;
+  const rare = SUMMON_RATES.rare + 0.04 * L;
+  return { legendary, epic, rare, common: 1 - legendary - epic - rare };
+}
+
+export function rollSummonUnitDef(faction = 'dog', wave = 99, luck = 0) {
+  const rt = getSummonRates(luck);
   const roll = Math.random();
   let grade = 'common';
-  if (roll < SUMMON_RATES.legendary) grade = wave >= SUMMON_UNLOCK_WAVE.legendary ? 'legendary' : 'rare';
-  else if (roll < SUMMON_RATES.legendary + SUMMON_RATES.epic) grade = wave >= SUMMON_UNLOCK_WAVE.epic ? 'epic' : 'rare';
-  else if (roll < SUMMON_RATES.legendary + SUMMON_RATES.epic + SUMMON_RATES.rare) grade = 'rare';
+  if (roll < rt.legendary) grade = wave >= SUMMON_UNLOCK_WAVE.legendary ? 'legendary' : 'rare';
+  else if (roll < rt.legendary + rt.epic) grade = wave >= SUMMON_UNLOCK_WAVE.epic ? 'epic' : 'rare';
+  else if (roll < rt.legendary + rt.epic + rt.rare) grade = 'rare';
 
   const pool = (UNITS_BY_GRADE[grade] || []).filter((u) => u.side === faction);
   const weighted = [];

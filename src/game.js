@@ -1,7 +1,7 @@
 import { getDifficulty, getSettings, recordRun } from './lobby.js';
 import { LoopTrack } from './track.js';
 import { EnemyManager } from './enemy.js';
-import { UnitManager } from './unit.js';
+import { UnitManager, Unit } from './unit.js';
 import { ProjectileManager } from './projectile.js';
 import { RhythmEngine } from './rhythm.js';
 import { EffectsManager } from './effects.js';
@@ -17,6 +17,13 @@ import {
   rollBossReward,
   BOSS_REWARD_TIERS,
   preloadAllUnitSprites,
+  RESEARCH_ATK_PER_LEVEL,
+  RESEARCH_MAX_ATK_LEVEL,
+  RESEARCH_LUCK_COSTS,
+  RESEARCH_MAX_LUCK,
+  researchAtkCost,
+  getSummonRates,
+  SUMMON_UNLOCK_WAVE,
 } from './roster.js';
 import { preloadFiveStepAssets } from './animator.js';
 
@@ -294,7 +301,7 @@ export class Game {
       return;
     }
 
-    const res = this.unitManager.summonRandom(this.track, preferredSlot, this.faction, this.wave);
+    const res = this.unitManager.summonRandom(this.track, preferredSlot, this.faction, this.wave, this.research.luck);
     if (!res) {
       this.effects.spawnFloatingText(this.track.cx, this.track.cy, '18칸이 가득 찼습니다! 유닛을 판매하세요', '#f87171', 13);
       this._renderFrame();
@@ -372,11 +379,97 @@ export class Game {
     void name;
   }
 
+  /* ---------- 연구소 ---------- */
+  _toggleResearch(force = null) {
+    const open = force === null ? this._rsSheet.classList.contains('hidden') : force;
+    this._rsSheet.classList.toggle('hidden', !open);
+    this._rsBtn.classList.toggle('active', open);
+    if (open) {
+      this._toggleWarehouse(false);
+      this._renderResearch();
+    }
+  }
+
+  _renderResearch() {
+    this._rsSheet.querySelectorAll('[data-rs]').forEach((b) => b.classList.toggle('on', b.dataset.rs === this._rsTab));
+    const body = document.getElementById('rs-body');
+    const rs = this.research;
+    let h = '';
+    if (this._rsTab === 'atk') {
+      h += '<p class="rs-note">등급별로 공격력을 키워요. 레벨당 +10%, 최대 Lv10 (×2). 레벨이 오를수록 비싸져요.</p>';
+      for (const gid of ['common', 'rare', 'epic', 'legendary', 'mythic', 'transcendent']) {
+        const gr = GRADES[gid];
+        const lv = rs.atk[gid] || 0;
+        const maxed = lv >= RESEARCH_MAX_ATK_LEVEL;
+        const cost = researchAtkCost(gid, lv);
+        h += `<div class="rs-row" style="--gc:${gr.color}">
+          <span class="rs-dot"></span>
+          <div class="rs-info"><b>${gr.label} 공격력</b><small>+${Math.round(lv * RESEARCH_ATK_PER_LEVEL * 100)}% · Lv ${lv}/${RESEARCH_MAX_ATK_LEVEL}</small>
+            <div class="rs-bar"><i style="width:${(lv / RESEARCH_MAX_ATK_LEVEL) * 100}%"></i></div></div>
+          <button type="button" class="rs-buy" data-atk="${gid}" data-cost="${maxed ? '' : cost}" ${maxed ? 'disabled' : ''}>${maxed ? 'MAX' : `강화 ${cost}G`}</button>
+        </div>`;
+      }
+    } else {
+      const lv = rs.luck;
+      const cur = getSummonRates(lv);
+      const nxt = lv < RESEARCH_MAX_LUCK ? getSummonRates(lv + 1) : null;
+      const pct = (v) => `${(v * 100).toFixed(1).replace(/\.0$/, '')}%`;
+      const row = (id, label, color) => {
+        const locked = (id === 'epic' && this.wave < SUMMON_UNLOCK_WAVE.epic) || (id === 'legendary' && this.wave < SUMMON_UNLOCK_WAVE.legendary);
+        const diff = nxt ? nxt[id] - cur[id] : 0;
+        return `<div class="rs-rate" style="--gc:${color}"><span>${label}${locked ? ' 🔒' : ''}</span><b>${pct(cur[id])}</b>${nxt ? `<em class="${diff >= 0 ? 'up' : 'down'}">${diff >= 0 ? '▲' : '▼'} ${pct(Math.abs(diff))}</em>` : '<em>MAX</em>'}</div>`;
+      };
+      h += `<p class="rs-note">소환 확률을 올려요. 일반은 줄고 희귀 이상이 늘어요. (영웅 ${SUMMON_UNLOCK_WAVE.epic}웨이브·전설 ${SUMMON_UNLOCK_WAVE.legendary}웨이브부터 나옴, 🔒는 아직 잠김)</p>
+        <div class="rs-lv">행운 Lv ${lv}/${RESEARCH_MAX_LUCK}</div>
+        ${row('common', '일반', GRADES.common.color)}${row('rare', '희귀', GRADES.rare.color)}${row('epic', '영웅', GRADES.epic.color)}${row('legendary', '전설', GRADES.legendary.color)}
+        <button type="button" class="rs-buy wide" data-luck="1" data-cost="${nxt ? RESEARCH_LUCK_COSTS[lv] : ''}" ${nxt ? '' : 'disabled'}>${nxt ? `행운 강화 ${RESEARCH_LUCK_COSTS[lv]}G` : 'MAX'}</button>`;
+    }
+    body.innerHTML = h;
+    body.querySelectorAll('[data-atk]').forEach((b) => b.addEventListener('click', () => this._buyResearchAtk(b.dataset.atk)));
+    body.querySelectorAll('[data-luck]').forEach((b) => b.addEventListener('click', () => this._buyResearchLuck()));
+    this._refreshResearchButtons();
+  }
+
+  _refreshResearchButtons() {
+    if (!this._rsSheet || this._rsSheet.classList.contains('hidden')) return;
+    this._rsSheet.querySelectorAll('.rs-buy[data-cost]').forEach((b) => {
+      const c = Number(b.dataset.cost);
+      if (!c) return;
+      b.disabled = this.gold < c;
+    });
+  }
+
+  _buyResearchAtk(gid) {
+    if (this.state !== 'running' && this.state !== 'paused') return;
+    const lv = this.research.atk[gid] || 0;
+    if (lv >= RESEARCH_MAX_ATK_LEVEL) return;
+    const cost = researchAtkCost(gid, lv);
+    if (this.gold < cost) return;
+    this.gold -= cost;
+    this.research.atk[gid] = lv + 1;
+    this._showBossBanner(`${GRADES[gid].label} 공격력 Lv${lv + 1}! (+${Math.round((lv + 1) * RESEARCH_ATK_PER_LEVEL * 100)}%)`, 'down', 1.3);
+    this._renderResearch();
+    this._syncHud();
+  }
+
+  _buyResearchLuck() {
+    if (this.state !== 'running' && this.state !== 'paused') return;
+    const lv = this.research.luck;
+    if (lv >= RESEARCH_MAX_LUCK) return;
+    const cost = RESEARCH_LUCK_COSTS[lv];
+    if (this.gold < cost) return;
+    this.gold -= cost;
+    this.research.luck = lv + 1;
+    this._showBossBanner(`행운 Lv${lv + 1}! 희귀 이상이 더 잘 나와요`, 'down', 1.5);
+    this._renderResearch();
+    this._syncHud();
+  }
+
   _toggleWarehouse(force = null) {
     const open = force === null ? this._whSheet.classList.contains('hidden') : force;
     this._whSheet.classList.toggle('hidden', !open);
     this._whBtn.classList.toggle('active', open);
-    if (open) this._renderWarehouse();
+    if (open) { if (this._rsSheet && force !== false) this._toggleResearch(false); this._renderWarehouse(); }
   }
 
   _renderWarehouse() {
@@ -934,6 +1027,15 @@ export class Game {
     this.ui.btnRestart.addEventListener('click', () => this.restart());
 
     // 창고
+    this._rsBtn = document.getElementById('btn-research');
+    this._rsSheet = document.getElementById('rs-sheet');
+    this._rsTab = 'atk';
+    this._rsBtn.addEventListener('click', () => this._toggleResearch());
+    document.getElementById('rs-close').addEventListener('click', () => this._toggleResearch(false));
+    this._rsSheet.querySelectorAll('[data-rs]').forEach((b) => b.addEventListener('click', () => {
+      this._rsTab = b.dataset.rs;
+      this._renderResearch();
+    }));
     this._whBtn = document.getElementById('btn-warehouse');
     this._whSheet = document.getElementById('wh-sheet');
     this._whBtn.addEventListener('click', () => this._toggleWarehouse());
@@ -1129,7 +1231,10 @@ export class Game {
     this.gameOverReason = '';
     this.victory = false;
     this.enemyManager.reset();
+    this.research = { atk: {}, luck: 0 };
+    Unit.researchLevels = this.research.atk;
     this.unitManager.reset(this.track);
+    if (this._rsSheet) this._toggleResearch(false);
     if (this._whSheet) { this._toggleWarehouse(false); this._renderWarehouse(); }
     this.projectileManager.reset();
     this.rhythm.reset();
@@ -1266,6 +1371,7 @@ export class Game {
       this.ui.unitInfoBar.classList.add('hidden');
     }
 
+    this._refreshResearchButtons();
     this.ui.btnSummon.disabled = (!isRunning && !isPaused) || this.gold < this.SUMMON_COST;
     this.ui.btnTogglePause.textContent = isPaused ? '재개' : '일시정지';
     this.ui.btnTogglePause.classList.toggle('active', isPaused);

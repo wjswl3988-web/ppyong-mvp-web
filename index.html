@@ -78,10 +78,18 @@
       <!-- 하단 중앙 소환 버튼 -->
       <div class="summon-action-wrap">
         <button type="button" class="warehouse-btn" id="btn-warehouse" title="창고">📦<b id="wh-count">0</b></button>
+        <button type="button" class="research-btn" id="btn-research" title="연구소">🔬</button>
         <button type="button" class="summon-btn" id="btn-summon">
           유닛 소환 <span class="key-hint">50 G</span>
         </button>
       </div>
+
+      <!-- 연구소 시트 -->
+      <aside class="wh-sheet rs-sheet hidden" id="rs-sheet">
+        <div class="wh-head"><b>🔬 연구소</b><span class="wh-sub">이번 판에서만 적용돼요</span><button type="button" id="rs-close">✕</button></div>
+        <div class="rs-tabs"><button type="button" class="on" data-rs="atk">⚔️ 공격 강화</button><button type="button" data-rs="luck">🍀 행운</button></div>
+        <div class="rs-body" id="rs-body"></div>
+      </aside>
 
       <!-- 창고 시트 -->
       <aside class="wh-sheet hidden" id="wh-sheet">

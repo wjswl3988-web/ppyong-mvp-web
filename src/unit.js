@@ -4,6 +4,7 @@ import {
   RECIPES,
   pickRandomUnitByGrade,
   rollSummonUnitDef,
+  RESEARCH_ATK_PER_LEVEL,
   getRecipesForFaction,
 } from './roster.js';
 import { CombatFSM, getFormationLayout } from './animator.js';
@@ -30,6 +31,17 @@ function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
 }
 
 export class Unit {
+  // 연구소 공격력 강화 레벨 (등급별). 게임이 매 판 갱신한다.
+  static researchLevels = {};
+
+  get researchMult() {
+    return 1 + (Unit.researchLevels[this.grade] || 0) * RESEARCH_ATK_PER_LEVEL;
+  }
+
+  // 모든 공격 계산이 이 값을 쓰므로 연구소 배율이 자동으로 적용된다
+  get damage() { return this._dmg * this.researchMult; }
+  set damage(v) { this._dmg = v; }
+
   constructor(id, { slotId, defId, stack = 1, augments = [] }) {
     const def = UNIT_MAP[defId];
     this.id = id;
@@ -554,8 +566,8 @@ export class UnitManager {
     return lastAffectedSlot ? { slot: lastAffectedSlot, unit: lastAffectedSlot.unit, placed: count - remaining } : null;
   }
 
-  summonRandom(track, preferredSlot = null, faction = 'dog', wave = 99) {
-    const def = rollSummonUnitDef(faction, wave);
+  summonRandom(track, preferredSlot = null, faction = 'dog', wave = 99, luck = 0) {
+    const def = rollSummonUnitDef(faction, wave, luck);
     if (!this.canPlaceOrStack(def.id, track)) return null;
     return this.addOrStackUnit(def.id, track, { preferredSlot, count: 1 });
   }
