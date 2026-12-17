@@ -269,34 +269,24 @@ export function initLobby({ onStart, onStory }) {
   $('lb-friends').addEventListener('click', () => soon('친구', '🤝', '친구를 추가하고 서로의 최고 기록을 구경하거나, 같은 방에서 대결하는 기능이에요.'));
   $('lb-mail').addEventListener('click', openMail);
   $('lb-settings').addEventListener('click', openSettings);
-  /* ---------- 스토리 모드 ---------- */
+  /* ---------- 튜토리얼(스토리) ---------- */
   const KEY_STORY_SIDE = 'ppyong_story_side_v1';
   function openStory() {
     const side = read(KEY_STORY_SIDE, 'cat');
-    const stages = buildStages(side);
-    const cleared = getStoryProgress().cleared;
-    let nextIdx = stages.findIndex((s) => !cleared.includes(s.id));
-    if (nextIdx < 0) nextIdx = stages.length;
-    const cards = stages.map((s, i) => {
-      const done = cleared.includes(s.id);
-      const lock = i > nextIdx;
-      return `<button class="st-card ${done ? 'done' : ''} ${i === nextIdx ? 'next' : ''} ${lock ? 'lock' : ''}" data-st="${s.id}" ${lock ? 'disabled' : ''}><span class="ic">${s.icon}</span><div><b>${esc(s.title)}</b><small>${esc(s.sum)}</small></div><i>${done ? '✅' : lock ? '🔒' : '▶'}</i></button>`;
-    }).join('');
-    openModal('📖 스토리 모드', `<p class="st-note">게임 방법과 조합식을 이야기로 차근차근 배워요. 처음이라면 1장부터 해보세요! (한 장에 약 3~5분)</p>
+    const done = getStoryProgress().cleared.includes('t1');
+    openModal('📖 3분 튜토리얼', `<p class="st-note">소환 · 3합성 · 조합 · 연구소 · 리롤 · 창고를 목표를 따라 하며 직접 해봐요. 약 3분이면 끝나요! ${done ? '(이미 완료했어요 ✅ 다시 해도 돼요)' : ''}</p>
       <div class="st-side"><button data-side="cat" class="${side === 'cat' ? 'on' : ''}">🐱 냥아치로 배우기</button><button data-side="dog" class="${side === 'dog' ? 'on' : ''}">🐶 개야치로 배우기</button></div>
-      <div class="st-list">${cards}</div>
-      ${cleared.length >= stages.length ? '<p class="st-note">🎉 모든 장을 마쳤어요! 이제 게임 시작으로 정식 판에 도전해 보세요.</p>' : ''}`, 'tall');
+      <button class="lb-start" id="st-go" style="width:100%">${done ? '다시 해보기' : '튜토리얼 시작'}</button>`);
     modalBody.querySelectorAll('[data-side]').forEach((b) => b.addEventListener('click', () => { write(KEY_STORY_SIDE, b.dataset.side); openStory(); }));
-    modalBody.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => {
+    $('st-go').addEventListener('click', () => {
       modal.classList.add('hidden');
       root.classList.add('leaving');
-      setTimeout(() => { root.classList.add('gone'); onStory && onStory(b.dataset.st, side); }, 350);
-    }));
+      setTimeout(() => { root.classList.add('gone'); onStory && onStory('t1', side); }, 350);
+    });
   }
   $('lb-story').addEventListener('click', openStory);
   if (sessionStorage.getItem('ppyong_open_story')) { sessionStorage.removeItem('ppyong_open_story'); setTimeout(openStory, 60); }
-  const sc = getStoryProgress().cleared.length;
-  $('lb-story-chip').textContent = sc ? `📖 ${sc}/6장 완료` : '📖 처음이라면 여기';
+  $('lb-story-chip').textContent = getStoryProgress().cleared.includes('t1') ? '✅ 튜토리얼 완료' : '📖 튜토리얼';
   $('lb-diff').addEventListener('click', openDifficulty);
   $('lb-mode').addEventListener('click', openMode);
   refreshChips();

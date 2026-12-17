@@ -57,7 +57,7 @@ export class Game {
     this.craftCount = 0;
     this.revives = 0;
     this.seenIds = new Set();
-    this.stats = { summon: 0, synth: 0, craft: 0, lab: 0, reroll: 0, store: 0, sell: 0, bossKill: 0, crafted: new Set() };
+    this.stats = { summon: 0, synth: 0, craft: 0, lab: 0, reroll: 0, store: 0, sell: 0, bossKill: 0, codex: 0, crafted: new Set() };
     this.story = null;
     this.rule = todayRule();
     this.tutOpen = false;
@@ -1039,6 +1039,7 @@ export class Game {
     // [조합 도감 보기] 토글
     this.ui.btnToggleCodex.addEventListener('click', () => {
       this.codexOpen = !this.codexOpen;
+      if (this.codexOpen) this.stats.codex += 1;
       this.ui.codexDrawer.classList.toggle('hidden', !this.codexOpen);
       this.ui.btnToggleCodex.classList.toggle('active', this.codexOpen);
       this._refreshRecipesUI(true);
@@ -1354,7 +1355,8 @@ export class Game {
     this.craftCount = 0;
     this.revives = 0;
     this.seenIds = new Set();
-    this.stats = { summon: 0, synth: 0, craft: 0, lab: 0, reroll: 0, store: 0, sell: 0, bossKill: 0, crafted: new Set() };
+    this.stats = { summon: 0, synth: 0, craft: 0, lab: 0, reroll: 0, store: 0, sell: 0, bossKill: 0, codex: 0, crafted: new Set() };
+    this._storyObj = -1;
     this._storyDone = false;
     this._storySig = '';
     this.gameOverReason = '';
@@ -1410,7 +1412,7 @@ export class Game {
       this.enemyManager.diffHp = 0.7;
       this.enemyManager.ruleHp = 1;
       this.enemyManager.hpGrowth = 1.12;
-      this.enemyManager.baseSpawnInterval = 1.25;
+      this.enemyManager.baseSpawnInterval = 2.4;
       Unit.ruleMults = {};
     } else {
       this.enemyManager.baseSpawnInterval = 0.85;
@@ -1636,6 +1638,7 @@ export class Game {
     if (idx < 0) return;
     const stage = stages[idx];
     this.story = { id, stage, stages, idx, faction };
+    this._storyObj = -1;
     // 세로 화면에서는 목표 바(레시피 그림 포함)가 유닛을 가리지 않게 판을 아래로 내림
     this.track.topInset = 78;
     if (this.renderer.width) this.resize(this.renderer.width, this.renderer.height);
@@ -1666,7 +1669,16 @@ export class Game {
     if (!this.story || this._storyDone) return;
     if (this.state !== 'running' && this.state !== 'paused' && this.state !== 'merc_pick' && this.state !== 'merc_make_room') return;
     const prog = this._storyProgress();
-    const sig = prog.map((p) => p.v).join(',');
+    // 새 단계에 들어가면 재료 지급 + 한 줄 안내
+    const curIdx = prog.findIndex((p) => !p.done);
+    if (curIdx >= 0 && curIdx !== this._storyObj) {
+      if (this._storyObj >= 0) { sfx.play('new'); this._vibrate(20); }
+      this._storyObj = curIdx;
+      const o = prog[curIdx].o;
+      if (o.onStart) o.onStart(this);
+      if (o.say) this._showBossBanner(o.say, 'down', 3.2);
+    }
+    const sig = prog.map((p) => p.v).join(',') + '|' + curIdx;
     if (sig !== this._storySig) { this._storySig = sig; this._storyRender(); }
     if (prog.every((p) => p.done)) {
       this._storyDone = true;
@@ -1739,7 +1751,7 @@ export class Game {
     const quote = (stage.outro || []).map(([who, t]) => `<p class="sr-q"><b>${STORY_SPEAKERS[who].icon} ${STORY_SPEAKERS[who].name}</b> ${t}</p>`).join('');
     const list = prog.map((p) => `<li class="${p.done ? 'ok' : ''}">${p.done ? '✔' : '○'} ${p.o.text}</li>`).join('');
     const failHint = (prog.find((p) => !p.done)?.o.hint) || '재료는 📖 버튼에서 확인할 수 있어요';
-    document.getElementById('sr-title').textContent = cleared ? '⭐ 스테이지 클리어!' : '😿 아쉬워요! 한 번 더?';
+    document.getElementById('sr-title').textContent = cleared ? '🎓 튜토리얼 완료!' : '😿 아쉬워요! 한 번 더?';
     document.getElementById('sr-sub').textContent = stage.title;
     document.getElementById('sr-body').innerHTML = (cleared ? quote : `<p class="sr-q">적이 너무 많이 쌓였어요. 💡 ${failHint}</p>`) + `<ul class="sr-list">${list}</ul>`;
     const nextBtn = document.getElementById('sr-next');
