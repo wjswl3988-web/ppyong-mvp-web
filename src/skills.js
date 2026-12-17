@@ -441,6 +441,24 @@ export function applyUnitSkillOnHit({
       if (unit.hitCounter % 4 === 0 && onAllyDmgPulse) onAllyDmgPulse(unit, 0.2, 5.0);
       break;
 
+    case 'cat_nyangachi':
+    case 'dog_gaeyachi': {
+      // 초월 필살: 넓은 광역 폭발 + 방깎(냥아치) / 약점 표식·감속(개야치)
+      const isCat = unit.defId === 'cat_nyangachi';
+      _forEnemiesInRadius(hitX, hitY, 150, enemies, track, (e) => {
+        if (e !== target) {
+          const k = e.takeDamage(dmg * 1.0);
+          if (k && onEnemyKilled) onEnemyKilled(e, unit);
+        }
+        if (isCat) e.applyArmorShred(35, 4.0);
+        else { e.applyVulnerability(0.2, 4.0); e.applySlow(0.3, 2.0); }
+      });
+      if (isCat) target.applyArmorShred(35, 4.0);
+      else { target.applyVulnerability(0.2, 4.0); target.applySlow(0.3, 2.0); }
+      if (effects) effects.spawnUnitQuake(hitX, hitY, 90);
+      break;
+    }
+
     case 'cat_dokkaebi_scottish':
     case 'dog_dokkaebi_corgi':
       _forEnemiesInRadius(hitX, hitY, 90, enemies, track, (e) => {

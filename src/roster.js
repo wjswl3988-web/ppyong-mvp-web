@@ -66,7 +66,7 @@ export const GRADES = {
     bg: 'rgba(220, 38, 38, 0.28)',
     maxStack: 1,
     nextGrade: null,
-    baseDamage: 590,
+    baseDamage: 1100,
     baseInterval: 0.18,
     sellPerUnit: 800,
   },
@@ -149,7 +149,7 @@ export const UNIT_ROSTER = [
   def('cat_vampire_tuxedo', '턱시도(흡혈귀 백작)', 'mythic', 'cat', '단일공격 + 지속 피해 + 체력 비례 딜/처형 보조'),
 
   // 초월 (1종)
-  def('cat_nyangachi', '냥아치(P1)', 'transcendent', 'cat', PENDING),
+  def('cat_nyangachi', '냥아치(P1)', 'transcendent', 'cat', '초월 필살: 광역 대폭발 + 적 방어력 대폭 감소'),
 
   // ===== 🐶 개야치 파 (44종) =====
   // 일반 (7종)
@@ -206,7 +206,7 @@ export const UNIT_ROSTER = [
   def('dog_yeomra_mastiff', '티베탄 마스티프(염라대왕)', 'mythic', 'dog', '단일공격 + 지속 피해 + 체력 비례 딜/처형 보조'),
 
   // 초월 (1종)
-  def('dog_gaeyachi', '개야치(P2)', 'transcendent', 'dog', PENDING),
+  def('dog_gaeyachi', '개야치(P2)', 'transcendent', 'dog', '초월 필살: 광역 대폭발 + 약점 표식(받는 피해 +20%) + 감속'),
 ];
 
 export const UNIT_MAP = Object.fromEntries(UNIT_ROSTER.map((u) => [u.id, u]));
