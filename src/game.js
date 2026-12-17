@@ -431,6 +431,30 @@ export class Game {
     this._refreshResearchButtons();
   }
 
+  // 지금 살 수 있는 연구소 항목이 있는지 (버튼 알림용)
+  _researchAffordable() {
+    const rs = this.research;
+    if (!rs) return false;
+    let min = Infinity;
+    for (const gid of ['common', 'rare', 'epic', 'legendary', 'mythic', 'transcendent']) {
+      const lv = rs.atk[gid] || 0;
+      if (lv < RESEARCH_MAX_ATK_LEVEL) min = Math.min(min, researchAtkCost(gid, lv));
+    }
+    if (rs.luck < RESEARCH_MAX_LUCK) min = Math.min(min, RESEARCH_LUCK_COSTS[rs.luck]);
+    // 소환(2번)할 골드를 남기고도 살 수 있을 때만 알림 (초반부터 계속 켜져 있지 않게)
+    return this.gold >= min + this.SUMMON_COST * 2;
+  }
+
+  _updateResearchAlert() {
+    if (!this._rsBtn) return;
+    const ok = (this.state === 'running' || this.state === 'paused') && this._researchAffordable();
+    this._rsBtn.classList.toggle('ready', ok);
+    if (ok && !this._rsHinted && this.state === 'running') {
+      this._rsHinted = true;
+      this._showBossBanner('🔬 연구소를 쓸 수 있어요! 골드로 유닛을 강화해보세요', 'down', 2.6);
+    }
+  }
+
   _refreshResearchButtons() {
     if (!this._rsSheet || this._rsSheet.classList.contains('hidden')) return;
     this._rsSheet.querySelectorAll('.rs-buy[data-cost]').forEach((b) => {
@@ -1233,6 +1257,7 @@ export class Game {
     this.victory = false;
     this.enemyManager.reset();
     this.research = { atk: {}, luck: 0 };
+    this._rsHinted = false;
     Unit.researchLevels = this.research.atk;
     this.unitManager.reset(this.track);
     if (this._rsSheet) this._toggleResearch(false);
@@ -1373,6 +1398,7 @@ export class Game {
     }
 
     this._refreshResearchButtons();
+    this._updateResearchAlert();
     this.ui.btnSummon.disabled = (!isRunning && !isPaused) || this.gold < this.SUMMON_COST;
     this.ui.btnTogglePause.textContent = isPaused ? '재개' : '일시정지';
     this.ui.btnTogglePause.classList.toggle('active', isPaused);
