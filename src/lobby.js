@@ -61,31 +61,41 @@ export function initLobby({ onStart, onStory }) {
   const modalBody = document.getElementById('lobby-modal-body');
   const $ = (id) => document.getElementById(id);
 
-  // 메인 화면 뒤쪽에 신화 유닛들을 부채꼴로 세워 보여준다 (진영별로 좌/우)
-  (function buildMythics() {
+  // 메인 화면 뒤쪽에 신화 유닛들을 보여준다: 넓은 화면은 좌우 2×2, 세로 화면은 머리 위 한 줄(서로·주인공을 가리지 않게)
+  function buildMythics() {
     const hero = root.querySelector('.lb-hero');
-    if (!hero || hero.querySelector('.lb-mythics')) return;
+    if (!hero) return;
+    hero.querySelector('.lb-mythics')?.remove();
+    const wide = hero.clientWidth > 700;
     const wrap = document.createElement('div');
     wrap.className = 'lb-mythics';
-    ['cat', 'dog'].forEach((side) => {
-      UNIT_ROSTER.filter((u) => u.side === side && u.grade === 'mythic').slice(0, 7).forEach((u, i) => {
-        const im = document.createElement('img');
-        im.src = u.spritePath; im.alt = ''; im.draggable = false; im.loading = 'lazy';
-        const back = i % 2 === 1;
-        im.className = `lb-my ${side} ${back ? 'back' : 'front'}`;
-        // 중앙의 두 주인공을 둘러싼 부채꼴(아치) 위에 배치: 바깥(아래) → 위쪽 순서
-        const t = i / 6; // 0..1
-        const ang = (side === 'cat' ? 178 - t * 58 : 2 + t * 58) * Math.PI / 180;
-        const px = 50 + 41 * Math.cos(ang);
-        const py = 4 + (back ? 6 : 0) + 56 * Math.sin(ang);
-        im.style.left = `${px}%`;
-        im.style.bottom = `${py}%`;
-        im.style.animationDelay = `${-(i * 0.7)}s`;
-        wrap.appendChild(im);
-      });
-    });
+    const pick = (side) => UNIT_ROSTER.filter((u) => u.side === side && u.grade === 'mythic').slice(0, 4);
+    const add = (u, side, x, y, h, back) => {
+      const im = document.createElement('img');
+      im.src = u.spritePath; im.alt = ''; im.draggable = false;
+      im.className = `lb-my ${side} ${back ? 'back' : 'front'}`;
+      im.style.left = `${x}%`; im.style.bottom = `${y}%`; im.style.height = `${h}%`;
+      im.style.animationDelay = `${-Math.random() * 4}s`;
+      wrap.appendChild(im);
+    };
+    if (wide) {
+      const slots = [[9, 3, 30, false], [22, 12, 27, false], [6, 38, 24, true], [19, 46, 22, true]];
+      ['cat', 'dog'].forEach((side) => pick(side).forEach((u, i) => {
+        const [x, y, h, back] = slots[i];
+        add(u, side, side === 'cat' ? x : 100 - x, y, h, back);
+      }));
+    } else {
+      // 머리 위 한 줄: 고양이 4(왼쪽→가운데), 강아지 4(가운데→오른쪽)
+      const xs = [9, 21, 33, 44];
+      ['cat', 'dog'].forEach((side) => pick(side).forEach((u, i) => {
+        const x = side === 'cat' ? xs[i] : 100 - xs[i];
+        add(u, side, x, 60 + (i % 2) * 7, 19, i % 2 === 1);
+      }));
+    }
     hero.insertBefore(wrap, hero.firstChild);
-  }());
+  }
+  buildMythics();
+  window.addEventListener('resize', () => { clearTimeout(buildMythics._t); buildMythics._t = setTimeout(buildMythics, 200); });
 
   function refreshChips() {
     const s = getStats();

@@ -1822,8 +1822,8 @@ body.story-synth .synth-btn:not(.hidden) { animation: tutPulse 0.9s ease-in-out 
 /* ===== 로비: 뒤에 늘어선 신화 유닛들 ===== */
 .lb-mythics { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
 .lb-my { position: absolute; width: auto; object-fit: contain; animation: lbFloat 4.2s ease-in-out infinite; translate: -50% 0; }
-.lb-my.front { height: 34%; max-width: 30%; filter: brightness(.95) drop-shadow(0 0 12px rgba(255, 190, 90, .6)) drop-shadow(0 8px 8px rgba(0,0,0,.5)); z-index: 1; }
-.lb-my.back { height: 28%; max-width: 26%; filter: brightness(.68) saturate(.9) drop-shadow(0 0 10px rgba(170, 120, 255, .6)); opacity: .88; z-index: 0; }
+.lb-my.front { max-width: 20%; filter: brightness(.95) drop-shadow(0 0 12px rgba(255, 190, 90, .6)) drop-shadow(0 8px 8px rgba(0,0,0,.5)); z-index: 1; }
+.lb-my.back { max-width: 17%; filter: brightness(.68) saturate(.9) drop-shadow(0 0 10px rgba(170, 120, 255, .6)); opacity: .88; z-index: 0; }
 .lb-my.dog { scale: -1 1; }
 @keyframes lbFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 .lb-mythics::before { content: ''; position: absolute; left: 50%; bottom: 8%; width: 96%; height: 78%; transform: translateX(-50%); background: radial-gradient(ellipse at 50% 70%, rgba(255, 200, 120, .22), rgba(150, 90, 255, .15) 48%, transparent 74%); }
