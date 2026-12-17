@@ -1,5 +1,6 @@
 import { getDifficulty, getSettings, recordRun } from './lobby.js';
 import { sfx } from './sfx.js';
+import { buildStages, STORY_SPEAKERS, markStoryCleared, getStoryProgress } from './story.js';
 import { getMode, todayRule, addCollected, tutorialDone, setTutorialDone } from './meta.js';
 import { LoopTrack } from './track.js';
 import { EnemyManager } from './enemy.js';
@@ -56,6 +57,8 @@ export class Game {
     this.craftCount = 0;
     this.revives = 0;
     this.seenIds = new Set();
+    this.stats = { summon: 0, synth: 0, craft: 0, lab: 0, reroll: 0, store: 0, sell: 0, bossKill: 0, crafted: new Set() };
+    this.story = null;
     this.rule = todayRule();
     this.tutOpen = false;
 
@@ -188,6 +191,11 @@ export class Game {
       this.gold += this.BOSS_KILL_GOLD;
       this.effects.spawnExplosion(pt.x, pt.y, 120);
       this.effects.spawnFloatingText(pt.x, pt.y - 24, `+${this.BOSS_KILL_GOLD}G!`, '#fde047', 16);
+      this.stats.bossKill += 1;
+      if (this.story) {
+        this._storyTick();
+        if (this._storyDone) return;
+      }
       if (this.wave >= this.MAX_WAVE) {
         // 최종(40웨이브) 보스 처치 = 승리
         this.victory = true;
@@ -277,10 +285,10 @@ export class Game {
       this.state = 'running';
       this._lastTimestamp = performance.now();
     }
-    this._showBossBanner(`${this.rule.icon} ${this.rule.label} · ${this.rule.desc}`, 'down', 3);
+    if (!this.story) this._showBossBanner(`${this.rule.icon} ${this.rule.label} · ${this.rule.desc}`, 'down', 3);
     sfx.play('tap');
     sfx.bgm(true);
-    this._maybeShowTutorial();
+    if (!this.story) this._maybeShowTutorial();
     this._renderUnitSpawnerMenu();
     this._refreshRecipesUI(true);
     this._syncHud();
@@ -348,6 +356,7 @@ export class Game {
 
     this.gold -= this.SUMMON_COST;
     this.summonCount += 1;
+    this.stats.summon += 1;
     this.noStackStreak = res.unit.stack > 1 ? 0 : this.noStackStreak + 1;
     const g = GRADES[res.unit.grade];
     if (res.unit.grade === 'common' || res.unit.grade === 'rare') sfx.play('summon'); else this._gradeSfx(res.unit.grade);
@@ -372,6 +381,7 @@ export class Game {
     const g = GRADES[res.unit.grade];
     this.effects.spawnExplosion(res.slot.cx, res.slot.cy, 72);
     this.effects.spawnFloatingText(res.slot.cx, res.slot.cy - 20, `3합성! ${g.label} ${res.unit.name}`, g.color, 13);
+    this.stats.synth += 1;
     if (res.unit.grade === 'common' || res.unit.grade === 'rare') sfx.play('merge'); else this._gradeSfx(res.unit.grade);
     this._collect(res.unit, res.slot);
     this.selectedSlotId = res.slot.id;
@@ -385,6 +395,8 @@ export class Game {
     const res = this.unitManager.craftRecipe(recipe, this.track);
     if (!res) return;
     this.craftCount += 1;
+    this.stats.craft += 1;
+    this.stats.crafted.add(recipe.resultId);
 
     if (res.toWarehouse) {
       const wd = UNIT_MAP[res.defId];
@@ -421,6 +433,7 @@ export class Game {
     this.unitManager.storeUnit(slot, this.track);
     this.effects.spawnFloatingText(slot.cx, slot.cy - 14, '📦 창고로', '#bfe6ff', 12);
     sfx.play('store');
+    this.stats.store += 1;
     this.selectedSlotId = null;
     this._whFlash = true;
     this._refreshRecipesUI(true);
@@ -482,7 +495,9 @@ export class Game {
 
   _updateResearchAlert() {
     if (!this._rsBtn) return;
-    const ok = (this.state === 'running' || this.state === 'paused') && this._researchAffordable();
+    // 스토리 1~4장에서는 아직 연구소를 배우기 전이라 알림을 끈다
+    const storyLocked = this.story && !['s5', 's6'].includes(this.story.id);
+    const ok = !storyLocked && (this.state === 'running' || this.state === 'paused') && this._researchAffordable();
     this._rsBtn.classList.toggle('ready', ok);
     if (ok && !this._rsHinted && this.state === 'running') {
       this._rsHinted = true;
@@ -507,6 +522,7 @@ export class Game {
     if (this.gold < cost) { this._showBossBanner(`골드가 부족해요 (${cost}G 필요)`, 'down', 1.0); return; }
     this.gold -= cost;
     this.research.atk[gid] = lv + 1;
+    this.stats.lab += 1;
     sfx.play('upgrade');
     this._showBossBanner(`${GRADES[gid].label} 공격력 Lv${lv + 1}! (+${Math.round((lv + 1) * RESEARCH_ATK_PER_LEVEL * 100)}%)`, 'down', 1.3);
     this._renderResearch();
@@ -536,6 +552,7 @@ export class Game {
     this.effects.spawnExplosion(slot.cx, slot.cy, 60);
     this.effects.spawnFloatingText(slot.cx, slot.cy - 18, `🎲 ${res.unit.name}!`, g.color, 13);
     sfx.play('reroll');
+    this.stats.reroll += 1;
     this._collect(res.unit, slot);
     this._refreshRecipesUI(true);
     this._syncHud();
@@ -615,6 +632,7 @@ export class Game {
     this.gold += refund;
     this.effects.spawnFloatingText(slot.cx, slot.cy - 14, `+${refund}G 판매`, '#4ade80', 12);
     sfx.play('sell');
+    this.stats.sell += 1;
     this.selectedSlotId = null;
 
     // 18칸 만석에서 용병 영입 대기 중이었다면 빈 칸 확보 즉시 용병 합류 완료!
@@ -1258,6 +1276,7 @@ export class Game {
   // 한 프레임 진행(렌더 제외). 테스트/시뮬레이션에서 빠르게 돌릴 수 있도록 분리.
   _advance(dt) {
     this.elapsedAnimTime += dt;
+    if (this.story && !this._storyDone && !this.tutOpen) this._storyTick();
 
       if (this.bossBannerTimer > 0) {
         this.bossBannerTimer = Math.max(0, this.bossBannerTimer - dt);
@@ -1335,6 +1354,9 @@ export class Game {
     this.craftCount = 0;
     this.revives = 0;
     this.seenIds = new Set();
+    this.stats = { summon: 0, synth: 0, craft: 0, lab: 0, reroll: 0, store: 0, sell: 0, bossKill: 0, crafted: new Set() };
+    this._storyDone = false;
+    this._storySig = '';
     this.gameOverReason = '';
     this.victory = false;
     this.enemyManager.reset();
@@ -1378,6 +1400,21 @@ export class Game {
     // 빠른 판(20웨이브)은 곡선을 압축해서 20웨이브가 정식 판 후반만큼 단단하게
     this.enemyManager.hpGrowth = (d.growth || 1.17) + (getMode().id === 'short' ? 0.07 : 0);
     Unit.ruleMults = r.dmg || {};
+    if (this.story) {
+      // 스토리: 부드러운 난이도 + 오늘의 규칙 없음 + 느긋한 소환 간격
+      this.rule = { id: 'story', icon: '📖', label: '스토리', desc: '' };
+      this.MAX_WAVE = 999;
+      this.SUMMON_COST = 50;
+      this.KILL_GOLD = 5;
+      this.enemyManager.baseSpeed = 120;
+      this.enemyManager.diffHp = 0.7;
+      this.enemyManager.ruleHp = 1;
+      this.enemyManager.hpGrowth = 1.12;
+      this.enemyManager.baseSpawnInterval = 1.25;
+      Unit.ruleMults = {};
+    } else {
+      this.enemyManager.baseSpawnInterval = 0.85;
+    }
     const kh = document.querySelector('#btn-summon .key-hint');
     if (kh) kh.textContent = `${this.SUMMON_COST} G`;
   }
@@ -1511,7 +1548,7 @@ export class Game {
     this.ui.btnLegendMaterials.disabled = !isRunning && !isPaused;
     this.ui.btnGotoBoss.disabled = isGameOver || isFactionSelect;
 
-    this.ui.gameoverOverlay.classList.toggle('hidden', !isGameOver);
+    this.ui.gameoverOverlay.classList.toggle('hidden', !isGameOver || !!this.story);
     if (isGameOver && !this._resultShown) {
       this._resultShown = true;
       this._showResult();
@@ -1520,6 +1557,7 @@ export class Game {
 
   /* ---------- 결과 화면 ---------- */
   _showResult() {
+    if (this.story) { this._showStoryResult(); return; }
     sfx.bgm(false);
     sfx.play(this.victory ? 'win' : 'over');
     this._vibrate(this.victory ? [60, 40, 60, 40, 120] : [120]);
@@ -1591,9 +1629,132 @@ export class Game {
     this._renderFrame();
   }
 
+  /* ---------- 스토리 모드 ---------- */
+  startStory(id, faction, { skipIntro = false } = {}) {
+    const stages = buildStages(faction);
+    const idx = stages.findIndex((x) => x.id === id);
+    if (idx < 0) return;
+    const stage = stages[idx];
+    this.story = { id, stage, stages, idx, faction };
+    // 세로 화면에서는 목표 바(레시피 그림 포함)가 유닛을 가리지 않게 판을 아래로 내림
+    this.track.topInset = 78;
+    if (this.renderer.width) this.resize(this.renderer.width, this.renderer.height);
+    document.getElementById('story-result')?.classList.add('hidden');
+    this.timeScale = 1;
+    if (this._btnSpeed) { this._btnSpeed.textContent = '⏩ x1'; this._btnSpeed.classList.remove('on'); }
+    this.state = 'faction_select';
+    this._selectFaction(faction, { resetBoard: true });
+    this.gold = stage.gold;
+    for (const g of stage.gifts || []) this.unitManager.addOrStackUnit(g.id, this.track, { count: g.count });
+    this.selectedSlotId = null;
+    for (const t of this.track.slots) if (t.unit) this.seenIds.add(t.unit.defId);
+    this._refreshRecipesUI(true);
+    this._storyRender(true);
+    this._syncHud();
+    this._renderFrame();
+    if (!skipIntro) this._storyDialog(stage.intro);
+  }
+
+  _storyProgress() {
+    return this.story.stage.objectives.map((o) => {
+      const v = Math.max(0, Math.min(o.target, o.value(this)));
+      return { o, v, done: v >= o.target };
+    });
+  }
+
+  _storyTick() {
+    if (!this.story || this._storyDone) return;
+    if (this.state !== 'running' && this.state !== 'paused' && this.state !== 'merc_pick' && this.state !== 'merc_make_room') return;
+    const prog = this._storyProgress();
+    const sig = prog.map((p) => p.v).join(',');
+    if (sig !== this._storySig) { this._storySig = sig; this._storyRender(); }
+    if (prog.every((p) => p.done)) {
+      this._storyDone = true;
+      markStoryCleared(this.story.id);
+      this.victory = true;
+      this.mercOffers = [];
+      this.state = 'gameover';
+      this._syncHud();
+    }
+  }
+
+  _storyRender(force = false) {
+    const bar = document.getElementById('story-bar');
+    if (!bar) return;
+    if (!this.story) { bar.classList.add('hidden'); return; }
+    const { stage } = this.story;
+    const prog = this._storyProgress();
+    const cur = prog.find((p) => !p.done) || prog[prog.length - 1];
+    document.getElementById('sb-title').textContent = stage.title;
+    document.getElementById('sb-cur').innerHTML = `<b>${prog.filter((p) => p.done).length + (cur.done ? 0 : 1)}/${prog.length}</b> ${cur.o.text} <em>(${cur.v}/${cur.o.target})</em>`;
+    document.getElementById('sb-hint').textContent = cur.o.hint ? `💡 ${cur.o.hint}` : '';
+    const rec = cur.o.recipe;
+    const rbox = document.getElementById('sb-recipe');
+    if (rec && !cur.done) {
+      const img = (id, n) => `<span class="sb-u"><img src="${UNIT_MAP[id].spritePath}" alt="">${n > 1 ? `<i>×${n}</i>` : ''}<small>${(UNIT_MAP[id].name.match(/\((.*)\)/) || [0, UNIT_MAP[id].name])[1]}</small></span>`;
+      rbox.innerHTML = rec.ingredients.map((i) => img(i.id, i.count)).join('<b>＋</b>') + '<b>→</b>' + img(rec.result, 1);
+      rbox.classList.remove('hidden');
+    } else { rbox.classList.add('hidden'); rbox.innerHTML = ''; }
+    document.getElementById('sb-list').innerHTML = prog.map((p) => `<li class="${p.done ? 'ok' : ''}">${p.done ? '✔' : '○'} ${p.o.text} <em>${p.v}/${p.o.target}</em></li>`).join('');
+    bar.classList.remove('hidden');
+    if (force) document.getElementById('sb-list').classList.add('hidden');
+    if (!this._sbBound) {
+      this._sbBound = true;
+      document.getElementById('sb-head').addEventListener('click', () => document.getElementById('sb-list').classList.toggle('hidden'));
+    }
+  }
+
+  /** 대사 카드: 탭하면 다음 줄 (게임 시간은 멈춤) */
+  _storyDialog(lines, onDone = null) {
+    const ov = document.getElementById('story-dialog');
+    if (!ov || !lines || !lines.length) { if (onDone) onDone(); return; }
+    let i = 0;
+    this.tutOpen = true;
+    const show = () => {
+      const [who, text] = lines[i];
+      const sp = STORY_SPEAKERS[who === 'cat' || who === 'dog' || who === 'n' ? who : 'n'];
+      document.getElementById('sd-icon').textContent = sp.icon;
+      document.getElementById('sd-name').textContent = sp.name;
+      document.getElementById('sd-text').textContent = text;
+      document.getElementById('sd-next').textContent = i >= lines.length - 1 ? '시작!' : '다음 ▶';
+    };
+    const finish = () => { ov.classList.add('hidden'); this.tutOpen = false; this._lastTimestamp = performance.now(); if (onDone) onDone(); };
+    const next = () => { sfx.play('tap'); if (i >= lines.length - 1) finish(); else { i += 1; show(); } };
+    document.getElementById('sd-next').onclick = next;
+    document.getElementById('sd-card').onclick = (e) => { if (e.target.id !== 'sd-skip' && e.target.id !== 'sd-next') next(); };
+    document.getElementById('sd-skip').onclick = (e) => { e.stopPropagation(); finish(); };
+    show();
+    ov.classList.remove('hidden');
+  }
+
+  _showStoryResult() {
+    sfx.bgm(false);
+    const cleared = this._storyDone;
+    sfx.play(cleared ? 'win' : 'over');
+    this._vibrate(cleared ? [60, 40, 60, 40, 120] : [120]);
+    const { stage, stages, idx, faction } = this.story;
+    const prog = this._storyProgress();
+    const box = document.getElementById('story-result');
+    const next = stages[idx + 1];
+    const quote = (stage.outro || []).map(([who, t]) => `<p class="sr-q"><b>${STORY_SPEAKERS[who].icon} ${STORY_SPEAKERS[who].name}</b> ${t}</p>`).join('');
+    const list = prog.map((p) => `<li class="${p.done ? 'ok' : ''}">${p.done ? '✔' : '○'} ${p.o.text}</li>`).join('');
+    const failHint = (prog.find((p) => !p.done)?.o.hint) || '재료는 📖 버튼에서 확인할 수 있어요';
+    document.getElementById('sr-title').textContent = cleared ? '⭐ 스테이지 클리어!' : '😿 아쉬워요! 한 번 더?';
+    document.getElementById('sr-sub').textContent = stage.title;
+    document.getElementById('sr-body').innerHTML = (cleared ? quote : `<p class="sr-q">적이 너무 많이 쌓였어요. 💡 ${failHint}</p>`) + `<ul class="sr-list">${list}</ul>`;
+    const nextBtn = document.getElementById('sr-next');
+    nextBtn.classList.toggle('hidden', !(cleared && next));
+    if (next) nextBtn.textContent = `다음 이야기 ▶ ${next.title.split('. ')[1] || ''}`;
+    nextBtn.onclick = () => this.startStory(next.id, faction);
+    document.getElementById('sr-retry').onclick = () => this.startStory(this.story.id, faction, { skipIntro: true });
+    document.getElementById('sr-list').onclick = () => { sessionStorage.setItem('ppyong_skip_splash', '1'); sessionStorage.setItem('ppyong_open_story', '1'); location.reload(); };
+    box.classList.remove('hidden');
+  }
+
   /** 같은 진영으로 바로 다시 시작 */
   restartSame() {
     const f = this.faction;
+    if (this.story) { this.startStory(this.story.id, f, { skipIntro: true }); return; }
     this.applyDifficulty();
     this._resetMatchState();
     this.state = 'faction_select';

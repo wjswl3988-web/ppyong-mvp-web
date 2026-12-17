@@ -4,6 +4,7 @@
  */
 import { UNIT_ROSTER, RECIPES, GRADES } from './roster.js';
 import { MODES, getMode, setMode, todayRule, getCollection } from './meta.js';
+import { buildStages, getStoryProgress } from './story.js';
 
 const KEY_STATS = 'ppyong_stats_v1';
 const KEY_DIFF = 'ppyong_diff_v1';
@@ -52,7 +53,7 @@ export function recordRun({ wave, kills, victory, faction }) {
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmtDate = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
 
-export function initLobby({ onStart }) {
+export function initLobby({ onStart, onStory }) {
   const root = document.getElementById('lobby-overlay');
   if (!root) return;
   const modal = document.getElementById('lobby-modal');
@@ -268,7 +269,34 @@ export function initLobby({ onStart }) {
   $('lb-friends').addEventListener('click', () => soon('친구', '🤝', '친구를 추가하고 서로의 최고 기록을 구경하거나, 같은 방에서 대결하는 기능이에요.'));
   $('lb-mail').addEventListener('click', openMail);
   $('lb-settings').addEventListener('click', openSettings);
-  $('lb-story').addEventListener('click', () => soon('스토리 모드', '📖', '꿈속 골목에서 벌어지는 냥아치와 개야치의 이야기! 챕터를 깨며 새 캐릭터를 만나는 모드예요.'));
+  /* ---------- 스토리 모드 ---------- */
+  const KEY_STORY_SIDE = 'ppyong_story_side_v1';
+  function openStory() {
+    const side = read(KEY_STORY_SIDE, 'cat');
+    const stages = buildStages(side);
+    const cleared = getStoryProgress().cleared;
+    let nextIdx = stages.findIndex((s) => !cleared.includes(s.id));
+    if (nextIdx < 0) nextIdx = stages.length;
+    const cards = stages.map((s, i) => {
+      const done = cleared.includes(s.id);
+      const lock = i > nextIdx;
+      return `<button class="st-card ${done ? 'done' : ''} ${i === nextIdx ? 'next' : ''} ${lock ? 'lock' : ''}" data-st="${s.id}" ${lock ? 'disabled' : ''}><span class="ic">${s.icon}</span><div><b>${esc(s.title)}</b><small>${esc(s.sum)}</small></div><i>${done ? '✅' : lock ? '🔒' : '▶'}</i></button>`;
+    }).join('');
+    openModal('📖 스토리 모드', `<p class="st-note">게임 방법과 조합식을 이야기로 차근차근 배워요. 처음이라면 1장부터 해보세요! (한 장에 약 3~5분)</p>
+      <div class="st-side"><button data-side="cat" class="${side === 'cat' ? 'on' : ''}">🐱 냥아치로 배우기</button><button data-side="dog" class="${side === 'dog' ? 'on' : ''}">🐶 개야치로 배우기</button></div>
+      <div class="st-list">${cards}</div>
+      ${cleared.length >= stages.length ? '<p class="st-note">🎉 모든 장을 마쳤어요! 이제 게임 시작으로 정식 판에 도전해 보세요.</p>' : ''}`, 'tall');
+    modalBody.querySelectorAll('[data-side]').forEach((b) => b.addEventListener('click', () => { write(KEY_STORY_SIDE, b.dataset.side); openStory(); }));
+    modalBody.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => {
+      modal.classList.add('hidden');
+      root.classList.add('leaving');
+      setTimeout(() => { root.classList.add('gone'); onStory && onStory(b.dataset.st, side); }, 350);
+    }));
+  }
+  $('lb-story').addEventListener('click', openStory);
+  if (sessionStorage.getItem('ppyong_open_story')) { sessionStorage.removeItem('ppyong_open_story'); setTimeout(openStory, 60); }
+  const sc = getStoryProgress().cleared.length;
+  $('lb-story-chip').textContent = sc ? `📖 ${sc}/6장 완료` : '📖 처음이라면 여기';
   $('lb-diff').addEventListener('click', openDifficulty);
   $('lb-mode').addEventListener('click', openMode);
   refreshChips();

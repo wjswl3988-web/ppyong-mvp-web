@@ -1756,3 +1756,64 @@ body.debug .debug-panel { display: flex; }
 .result-btns { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 @media (max-height: 520px) { .result-btns { flex-direction: row; } .result-notes li:nth-child(n+4) { display: none; } }
 @media (max-height: 520px) { .result-notes li:nth-child(n+3) { display: none; } .gameover-modal .restart-btn { font-size: 13px; padding: 8px 6px; white-space: nowrap; } .gameover-modal { padding: 8px 16px; } .gameover-title { font-size: 22px; } .gameover-summary .summary-row { font-size: 11px; } }
+
+/* ===== 스토리 모드 ===== */
+.story-bar { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); z-index: 12; width: min(94%, 460px); background: rgba(20, 24, 44, .86); border: 1.5px solid #facc15; border-radius: 12px; padding: 5px 10px 6px; color: #eef2ff; font-size: 12px; line-height: 1.35; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+.sb-head { display: flex; justify-content: space-between; align-items: center; pointer-events: auto; cursor: pointer; font-size: 11px; color: #fde68a; }
+.sb-head span { color: #94a3b8; }
+.sb-cur { font-size: 13px; font-weight: 700; }
+.sb-cur b { color: #fde047; }
+.sb-cur em { color: #94a3b8; font-style: normal; font-weight: 500; }
+.sb-hint { font-size: 11px; color: #bfe6ff; }
+.sb-hint:empty { display: none; }
+.sb-recipe { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+.sb-recipe > b { color: #fde047; font-size: 14px; }
+.sb-u { position: relative; display: inline-flex; flex-direction: column; align-items: center; width: 52px; background: rgba(255,255,255,.07); border-radius: 8px; padding: 2px 0 1px; }
+.sb-u img { width: 30px; height: 30px; object-fit: contain; }
+.sb-u i { position: absolute; top: 0; right: 3px; font-style: normal; font-size: 10px; color: #fde047; font-weight: 800; }
+.sb-u small { font-size: 9px; color: #cbd5e1; max-width: 50px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sb-list { list-style: none; margin: 4px 0 0; padding: 4px 0 0; border-top: 1px solid rgba(255,255,255,.15); font-size: 11px; }
+.sb-list li { color: #cbd5e1; } .sb-list li.ok { color: #86efac; } .sb-list em { color: #94a3b8; font-style: normal; }
+@media (max-width: 600px) { .story-bar { top: 52px; } }
+@media (max-height: 520px) { .story-bar { top: 4px; width: min(60%, 440px); left: 50%; } .sb-recipe { display: none !important; } }
+
+.story-dialog { position: fixed; inset: 0; z-index: 9600; display: flex; align-items: flex-end; justify-content: center; padding: 0 12px calc(16px + env(safe-area-inset-bottom)); background: rgba(6, 8, 18, .5); }
+.sd-card { width: min(94vw, 460px); background: linear-gradient(180deg, #232a49, #171c34); border: 2px solid #facc15; border-radius: 18px; padding: 12px 16px 12px; box-shadow: 0 14px 40px rgba(0,0,0,.6); color: #eef2ff; cursor: pointer; }
+.sd-who { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.sd-icon { font-size: 34px; }
+.sd-who b { font-size: 15px; color: #fde047; }
+.sd-card p { margin: 0 0 10px; font-size: 15px; line-height: 1.6; min-height: 3.2em; }
+.sd-btns { display: flex; gap: 8px; justify-content: flex-end; }
+.sd-btns button { padding: 8px 16px; border-radius: 10px; border: 0; font-size: 14px; font-weight: 800; cursor: pointer; }
+.sd-next { background: #facc15; color: #1f2937; }
+.sd-skip { background: transparent; border: 1.5px solid #64748b !important; color: #94a3b8; }
+@media (max-height: 520px) { .story-dialog { align-items: center; } .sd-card p { font-size: 13px; min-height: 2.4em; margin-bottom: 6px; } .sd-icon { font-size: 26px; } }
+
+.story-result { position: fixed; inset: 0; z-index: 9550; display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; background: rgba(10, 12, 20, .8); backdrop-filter: blur(4px); }
+.sr-card { margin: auto; width: min(94vw, 440px); background: #1d2236; border: 2px solid #facc15; border-radius: 18px; padding: 18px 18px 14px; text-align: center; color: #eef2ff; box-shadow: 0 20px 50px rgba(0,0,0,.55); }
+.sr-card h1 { margin: 0 0 2px; font-size: 26px; color: #fde047; }
+.sr-sub { margin: 0 0 10px; color: #94a3b8; font-size: 13px; }
+.sr-q { text-align: left; margin: 0 0 6px; font-size: 13.5px; line-height: 1.5; background: rgba(255,255,255,.07); border-radius: 10px; padding: 7px 10px; }
+.sr-q b { color: #fde68a; margin-right: 4px; }
+.sr-list { list-style: none; margin: 8px 0 12px; padding: 0; text-align: left; font-size: 12.5px; color: #cbd5e1; }
+.sr-list li.ok { color: #86efac; }
+.sr-btns { display: flex; flex-direction: column; gap: 8px; }
+.sr-btns .restart-btn { width: 100%; background: #facc15; color: #1f2937; }
+.sr-btns .restart-btn.revive { background: #8b5cf6; color: #fff; }
+.sr-btns .restart-btn.ghost { background: transparent; color: #cbd5e1; }
+@media (max-height: 520px) { .sr-card { padding: 10px 14px; } .sr-card h1 { font-size: 20px; } .sr-q { font-size: 12px; padding: 4px 8px; } .sr-btns { flex-direction: row; } .sr-btns .restart-btn { font-size: 12px; padding: 7px 4px; } .sr-list { margin: 4px 0 8px; } }
+
+/* 로비: 이야기 목록 */
+.st-list { display: flex; flex-direction: column; gap: 8px; }
+.st-card { display: flex; gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #eef2ff; cursor: pointer; }
+.st-card .ic { font-size: 28px; }
+.st-card b { display: block; font-size: 14px; }
+.st-card small { color: #94a3b8; font-size: 11.5px; }
+.st-card i { margin-left: auto; font-style: normal; font-size: 14px; }
+.st-card.lock { opacity: .45; cursor: not-allowed; }
+.st-card.done { border-color: #86efac; }
+.st-card.next { border-color: #facc15; background: rgba(250,204,21,.12); }
+.st-side { display: flex; gap: 8px; margin-bottom: 10px; }
+.st-side button { flex: 1; padding: 8px; border-radius: 10px; border: 1.5px solid rgba(255,255,255,.2); background: transparent; color: #cbd5e1; font-weight: 800; cursor: pointer; }
+.st-side button.on { border-color: #facc15; background: rgba(250,204,21,.15); color: #fff; }
+.st-note { font-size: 12px; color: #94a3b8; margin: 0 0 8px; }

@@ -39,6 +39,15 @@
 
     <!-- 메인 캔버스 스테이지 -->
     <main class="stage-wrap">
+      <!-- 스토리 모드 목표 바 -->
+      <div class="story-bar hidden" id="story-bar">
+        <div class="sb-head" id="sb-head"><b id="sb-title"></b><span>목표 ▾</span></div>
+        <div class="sb-cur" id="sb-cur"></div>
+        <div class="sb-hint" id="sb-hint"></div>
+        <div class="sb-recipe hidden" id="sb-recipe"></div>
+        <ul class="sb-list hidden" id="sb-list"></ul>
+      </div>
+
       <canvas id="game-canvas"></canvas>
 
       <!-- 일시정지 배지 -->
@@ -175,7 +184,7 @@
           <div class="lb-row">
             <button type="button" class="lb-chip" id="lb-diff"><small>난이도</small><b id="lb-diff-chip">⚔️ 보통</b></button>
             <button type="button" class="lb-chip" id="lb-mode"><small>모드</small><b id="lb-mode-chip">🏆 정식 판</b></button>
-            <button type="button" class="lb-chip locked" id="lb-story"><small>스토리</small><b>🔒 준비 중</b></button>
+            <button type="button" class="lb-chip" id="lb-story"><small>스토리</small><b id="lb-story-chip">📖 이야기</b></button>
           </div>
           <button type="button" class="lb-start" id="lb-start">게임 시작</button>
           <div class="lb-menu">
@@ -255,6 +264,29 @@
         </div>
       </div>
     </main>
+  </div>
+
+  <!-- 스토리 대사 -->
+  <div class="story-dialog hidden" id="story-dialog">
+    <div class="sd-card" id="sd-card">
+      <div class="sd-who"><span class="sd-icon" id="sd-icon">🌙</span><b id="sd-name"></b></div>
+      <p id="sd-text"></p>
+      <div class="sd-btns"><button type="button" id="sd-skip" class="sd-skip">건너뛰기</button><button type="button" id="sd-next" class="sd-next">다음 ▶</button></div>
+    </div>
+  </div>
+
+  <!-- 스토리 결과 -->
+  <div class="story-result hidden" id="story-result">
+    <div class="sr-card">
+      <h1 id="sr-title"></h1>
+      <p class="sr-sub" id="sr-sub"></p>
+      <div id="sr-body"></div>
+      <div class="sr-btns">
+        <button type="button" class="restart-btn" id="sr-next">다음 이야기 ▶</button>
+        <button type="button" class="restart-btn revive" id="sr-retry">다시 도전</button>
+        <button type="button" class="restart-btn ghost" id="sr-list">이야기 목록</button>
+      </div>
+    </div>
   </div>
 
   <!-- 첫 판 안내 -->

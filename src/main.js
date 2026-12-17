@@ -147,7 +147,7 @@ game.start();
 })();
 
 // 로비: 게임 시작 → 진영 선택 화면으로
-initLobby({ onStart: () => game.applyDifficulty() });
+initLobby({ onStart: () => game.applyDifficulty(), onStory: (id, side) => game.startStory(id, side) });
 document.getElementById('btn-to-lobby')?.addEventListener('click', () => {
   sessionStorage.setItem('ppyong_skip_splash', '1');
   location.reload();
