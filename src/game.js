@@ -1367,7 +1367,8 @@ export class Game {
     this.enemyManager.baseMaxHp = 100;
     this.enemyManager.diffHp = d.hp;
     this.enemyManager.ruleHp = r.enemyHp || 1;
-    this.enemyManager.hpGrowth = d.growth || 1.17;
+    // 빠른 판(20웨이브)은 곡선을 압축해서 20웨이브가 정식 판 후반만큼 단단하게
+    this.enemyManager.hpGrowth = (d.growth || 1.17) + (getMode().id === 'short' ? 0.07 : 0);
     Unit.ruleMults = r.dmg || {};
     const kh = document.querySelector('#btn-summon .key-hint');
     if (kh) kh.textContent = `${this.SUMMON_COST} G`;
