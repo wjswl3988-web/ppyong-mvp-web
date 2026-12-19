@@ -134,7 +134,7 @@ export class Projectile {
     if (!this.alive) return;
 
     this.trail.push({ x: this.x, y: this.y });
-    if (this.trail.length > 5) this.trail.shift();
+    if (this.trail.length > 7) this.trail.shift();
 
     if (this.isDirectional) {
       const stepX = this.vx * dt;

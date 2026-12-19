@@ -73,6 +73,7 @@ export class Renderer {
     this._drawSpawnPoint(ctx, track, elapsedTime);
     this._drawShockwaves(ctx, effects.shockwaves);
     this._drawBeams(ctx, effects.beams);
+    this._drawSlashes(ctx, effects.slashes);
     this._drawDeathPops(ctx, effects.deathPops);
     this._drawEnemies(ctx, track, enemies, enemyLimit, elapsedTime);
     this._drawProjectiles(ctx, projectiles);
@@ -656,44 +657,61 @@ export class Renderer {
         const facingRight = aimCos > 0.1;
 
         if (!fiveSheet) {
+          const mStyle = unit.motionStyle || 'ranged';
           if (fsm.state === COMBAT_STATE.ALERT) {
-            // 포착! 살짝 점프하며 경계
+            // 포착! 펄쩍 뛰며 적 발견
             const p = Math.sin(Math.min(1, fsm.timer / 0.10) * Math.PI);
-            poseOffsetY = -4.5 * p - 1.5;
-            sx = 0.94;
-            sy = 1.09;
+            poseOffsetY = -6.5 * p - 2.0;
+            sx = 0.90;
+            sy = 1.14;
           } else if (fsm.state === COMBAT_STATE.LOAD) {
-            // 힘 모으기 (Wind-up): 타겟 반대쪽으로 살짝 젖히며 웅크림
+            // 힘 모으기 (Wind-up): 타겟 반대쪽으로 크게 젖히며 웅크림
             const p = Math.min(1, fsm.timer / 0.18);
-            poseOffsetX = -aimCos * size * 0.06 * p;
-            poseOffsetY = 3.0 * p;
-            sx = 1 + 0.11 * p;
-            sy = 1 - 0.12 * p;
-            poseTilt = (facingRight ? -0.10 : 0.10) * p;
+            poseOffsetX = -aimCos * size * 0.12 * p;
+            poseOffsetY = 4.0 * p;
+            sx = 1 + 0.16 * p;
+            sy = 1 - 0.16 * p;
+            poseTilt = (facingRight ? -0.18 : 0.18) * p;
           } else if (fsm.state === COMBAT_STATE.AIM) {
-            // 조준 고정: 타겟 방향으로 몸을 기울이고 미세한 긴장 진동
-            const jitter = Math.sin(elapsedTime * 28 + m) * 0.5;
-            poseOffsetX = aimCos * size * 0.02 + jitter;
-            poseOffsetY = 1.2;
-            sx = 1.04;
-            sy = 0.94;
-            poseTilt = facingRight ? 0.07 : -0.07;
+            // 조준 대기 중에도 살아있는 호흡/위빙 모션
+            const weave = Math.sin(elapsedTime * 10 + slot.id + m);
+            poseOffsetX = aimCos * size * 0.04 + weave * 1.4;
+            poseOffsetY = 1.5 + Math.abs(weave) * 1.2;
+            sx = 1.05 + weave * 0.03;
+            sy = 0.94 - weave * 0.03;
+            poseTilt = (facingRight ? 0.09 : -0.09) + weave * 0.05;
           } else if (fsm.state === COMBAT_STATE.FIRE) {
-            // 타격/발사 순간: 타겟 방향으로 휙 찌르기 + 탄성 복귀
             const k = fsm.recoil;
-            sx = 1 + k * 0.18;
-            sy = 1 - k * 0.12;
-            poseOffsetY = -k * 2.5;
-            lungeX = aimCos * k * size * 0.16;
-            lungeY = aimSin * k * size * 0.16;
-            poseTilt = (facingRight ? 0.14 : -0.14) * k;
+            if (mStyle === 'melee') {
+              // 근접: 타겟 방향으로 과감하게 돌진 + 훅 스윙!
+              sx = 1 + k * 0.24;
+              sy = 1 - k * 0.16;
+              poseOffsetY = -k * 4.5;
+              lungeX = aimCos * k * size * 0.34;
+              lungeY = aimSin * k * size * 0.34;
+              poseTilt = (facingRight ? 0.28 : -0.28) * k;
+            } else if (mStyle === 'magic') {
+              // 마법/버프: 위로 붕 떠오르며 커지는 시전 포즈
+              sx = 1 + k * 0.16;
+              sy = 1 + k * 0.16;
+              poseOffsetY = -k * size * 0.18;
+              poseTilt = Math.sin(k * Math.PI) * (facingRight ? -0.14 : 0.14);
+            } else {
+              // 원거리 사격: 발사 반동(뒤로 튕김 + 들림)
+              sx = 1 + k * 0.20;
+              sy = 1 - k * 0.12;
+              poseOffsetY = -k * 3.5;
+              lungeX = -aimCos * k * size * 0.20;
+              lungeY = -aimSin * k * size * 0.20;
+              poseTilt = (facingRight ? -0.18 : 0.18) * k;
+            }
           } else {
-            // 대기: 숨쉬기 (부드러운 호흡 + 살짝 들썩)
-            const ph = elapsedTime * 2.4 + slot.id * 0.9 + m * 0.7;
+            // 대기: 쫀득한 젤리 숨쉬기
+            const ph = elapsedTime * 2.8 + slot.id * 0.9 + m * 0.7;
             const br = Math.sin(ph);
-            sy = 1 + br * 0.032;
-            sx = 1 - br * 0.020;
-            poseOffsetY = -br * 1.1;
+            sy = 1 + br * 0.055;
+            sx = 1 - br * 0.038;
+            poseOffsetY = -br * 2.2;
           }
         }
 
@@ -1068,14 +1086,14 @@ export class Renderer {
         let walkSy = 1;
         if (!isStopped) {
           if (isVacuum) {
-            bob = Math.sin(elapsedTime * 18 + enemy.id) * 0.8;
-            waddleRot = Math.sin(elapsedTime * 7 + enemy.id) * 0.04;
+            bob = Math.sin(elapsedTime * 22 + enemy.id) * 1.4;
+            waddleRot = Math.sin(elapsedTime * 9 + enemy.id) * 0.08;
           } else {
             const hop = Math.abs(Math.sin(stride));
-            bob = -hop * (enemy.isBoss ? 3.5 : 4.2);
-            waddleRot = Math.sin(stride) * (enemy.isBoss ? 0.06 : 0.10);
-            walkSx = 1 + (1 - hop) * 0.06;
-            walkSy = 1 - (1 - hop) * 0.06;
+            bob = -hop * (enemy.isBoss ? 6.0 : 7.5);
+            waddleRot = Math.sin(stride) * (enemy.isBoss ? 0.11 : 0.18);
+            walkSx = 1 + (1 - hop) * 0.11;
+            walkSy = 1 - (1 - hop) * 0.11;
           }
         }
         const hitJitterX = isFlashing ? (Math.random() - 0.5) * 3.5 : 0;
@@ -1296,6 +1314,33 @@ export class Renderer {
         ctx.strokeStyle = '#ca8a04';
         ctx.stroke();
       }
+    }
+    ctx.restore();
+  }
+
+  _drawSlashes(ctx, slashes) {
+    if (!slashes || slashes.length === 0) return;
+    ctx.save();
+    for (let i = 0; i < slashes.length; i++) {
+      const s = slashes[i];
+      const t = 1 - Math.max(0, s.life / s.maxLife);
+      const alpha = Math.max(0, s.life / s.maxLife);
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = (1 - t * 0.5) * 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius * (0.75 + t * 0.45), -0.85, 0.85);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = (1 - t * 0.5) * 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius * (0.75 + t * 0.45), -0.65, 0.65);
+      ctx.stroke();
+      ctx.restore();
     }
     ctx.restore();
   }

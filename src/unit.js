@@ -148,6 +148,26 @@ export class Unit {
     return this.defId === 'dog_doberman_base';
   }
 
+  /**
+   * 역할군별 모션 스타일: 'melee' (근접 돌진·베기) | 'magic' (마법·서포터 캐스팅) | 'ranged' (사격·포격 반동)
+   */
+  get motionStyle() {
+    const id = this.defId;
+    if (
+      this.rangeMult < 0.96 ||
+      /boxer|champ|samurai|ninja|baekgu|savannah|drunken|shiba|cheese|munchkin|bengal|bulldog|mainecoon_base|werewolf|dokkaebi/.test(id)
+    ) {
+      return 'melee';
+    }
+    if (
+      this.isGoldSupporter ||
+      /rusblue|sphynx|persian|empress|poodle|fisher|baker|collie_lab|sapsal|nero|anubis|zeus|hades|yeomra|white_thorn|nine_tail|vampire/.test(id)
+    ) {
+      return 'magic';
+    }
+    return 'ranged';
+  }
+
   countAugment(augId) {
     let n = 0;
     for (let i = 0; i < this.augments.length; i++) {
@@ -323,10 +343,23 @@ export class Unit {
     const muzzleY = this.isDobermanRocket ? originY - 4 : originY + Math.sin(aimAngle) * 14;
 
     if (effects) {
+      const mStyle = this.motionStyle;
       const flashColor = this.isDobermanRocket
         ? '#fb923c'
         : (isHighTier ? '#facc15' : (overdrive ? '#22d3ee' : '#fde047'));
-      effects.spawnMuzzleFlash(muzzleX, muzzleY, aimAngle, flashColor, this.isDobermanRocket ? 15 : (isHighTier ? 13 : 10));
+      if (mStyle === 'melee') {
+        effects.spawnSlashArc(
+          originX + Math.cos(aimAngle) * 18,
+          originY + Math.sin(aimAngle) * 18,
+          aimAngle,
+          isHighTier ? 32 : 24,
+          flashColor,
+        );
+      } else if (mStyle === 'magic') {
+        effects.spawnCastRing(originX, originY, flashColor, isHighTier ? 30 : 22);
+      } else {
+        effects.spawnMuzzleFlash(muzzleX, muzzleY, aimAngle, flashColor, this.isDobermanRocket ? 18 : (isHighTier ? 16 : 13));
+      }
     }
 
     angles.forEach((ang, idx) => {

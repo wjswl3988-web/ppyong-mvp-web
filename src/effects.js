@@ -11,6 +11,7 @@ export class EffectsManager {
     this.floatingTexts = [];
     this.muzzleFlashes = [];
     this.deathPops = [];
+    this.slashes = [];
 
     this.shakeTime = 0;
     this.shakeDuration = 0.16;
@@ -26,6 +27,7 @@ export class EffectsManager {
     this.floatingTexts = [];
     this.muzzleFlashes = [];
     this.deathPops = [];
+    this.slashes = [];
     this.shakeTime = 0;
     this.shakeMagnitude = 0;
     this.hitStopTimer = 0;
@@ -220,40 +222,72 @@ export class EffectsManager {
   /**
    * 발사 순간 총구/공격 섬광 (Muzzle Flash)
    */
-  spawnMuzzleFlash(x, y, angle, color = '#fde047', radius = 11) {
+  spawnMuzzleFlash(x, y, angle, color = '#fde047', radius = 15) {
     this.muzzleFlashes.push({
       x,
       y,
       angle,
       color,
       radius,
-      life: 0.09,
-      maxLife: 0.09,
+      life: 0.13,
+      maxLife: 0.13,
     });
   }
 
   /**
-   * 일반 탄환 명중 시 가벼운 타격 스파크
+   * 근접 유닛 베기/펀치 호 (Slash Arc)
+   */
+  spawnSlashArc(x, y, angle, radius = 26, color = '#fef08a') {
+    this.slashes.push({
+      x,
+      y,
+      angle,
+      radius,
+      color,
+      life: 0.16,
+      maxLife: 0.16,
+    });
+  }
+
+  /**
+   * 마법/서포터 유닛 캐스팅 링
+   */
+  spawnCastRing(x, y, color = '#38bdf8', radius = 26) {
+    this.shockwaves.push({
+      x,
+      y,
+      radius: 6,
+      maxRadius: radius,
+      color,
+      fillColor: null,
+      life: 0.22,
+      maxLife: 0.22,
+      lineWidth: 2.8,
+    });
+  }
+
+  /**
+   * 일반 탄환 명중 시 타격 스파크
    */
   spawnHitSpark(x, y, color = '#fde047') {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const speed = 45 + Math.random() * 65;
+      const speed = 75 + Math.random() * 85;
       this.particles.push({
         x,
         y,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        size: 2.2 + Math.random() * 1.4,
+        size: 3.0 + Math.random() * 1.8,
         color: i === 0 ? '#ffffff' : color,
-        life: 0.14,
-        maxLife: 0.14,
+        life: 0.20,
+        maxLife: 0.20,
       });
     }
   }
 
   /**
-   * 적 처치 시 뿅 하고 튕겨나가며 사라지는 사망 연출 + 작은 파편
+   * 적 처치 시 뿅 하고 튕겨나가며 사라지는 사망 연출 + 파편
    */
   spawnEnemyDeathPop(x, y, { img = null, w = 24, h = 24, color = '#ef4444', radius = 11, isBoss = false } = {}) {
     const dir = Math.random() < 0.5 ? -1 : 1;
@@ -263,29 +297,29 @@ export class EffectsManager {
       y,
       w,
       h,
-      vx: dir * (28 + Math.random() * 34),
-      vy: -(90 + (isBoss ? 50 : 0)),
+      vx: dir * (48 + Math.random() * 44),
+      vy: -(145 + (isBoss ? 60 : 0)),
       rot: 0,
-      vrot: dir * (5.5 + Math.random() * 4),
+      vrot: dir * (7.5 + Math.random() * 5),
       color,
       radius,
-      life: isBoss ? 0.45 : 0.28,
-      maxLife: isBoss ? 0.45 : 0.28,
+      life: isBoss ? 0.55 : 0.36,
+      maxLife: isBoss ? 0.55 : 0.36,
     });
 
-    const pCount = isBoss ? 14 : 5;
+    const pCount = isBoss ? 18 : 7;
     for (let i = 0; i < pCount; i++) {
       const angle = (Math.PI * 2 * i) / pCount + Math.random() * 0.4;
-      const speed = (isBoss ? 120 : 65) + Math.random() * 80;
+      const speed = (isBoss ? 145 : 90) + Math.random() * 90;
       this.particles.push({
         x,
         y,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 25,
-        size: isBoss ? 4.2 : 2.6,
+        vy: Math.sin(angle) * speed - 35,
+        size: isBoss ? 4.8 : 3.2,
         color: i % 2 === 0 ? '#ffffff' : (isBoss ? '#fde047' : color),
-        life: isBoss ? 0.34 : 0.20,
-        maxLife: isBoss ? 0.34 : 0.20,
+        life: isBoss ? 0.38 : 0.24,
+        maxLife: isBoss ? 0.38 : 0.24,
       });
     }
   }
@@ -359,6 +393,13 @@ export class EffectsManager {
     }
     if (this.deathPops.length > 0) {
       this.deathPops = this.deathPops.filter((d) => d.life > 0);
+    }
+
+    for (let i = 0; i < this.slashes.length; i++) {
+      this.slashes[i].life -= dt;
+    }
+    if (this.slashes.length > 0) {
+      this.slashes = this.slashes.filter((s) => s.life > 0);
     }
   }
 
