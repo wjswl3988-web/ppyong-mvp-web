@@ -168,6 +168,17 @@ export class Game {
     }
 
     const pt = this.track.getPointAtDistance(enemy.distance);
+    const mobImg = this.renderer?._mobSprite(enemy.kind || 'mouse') || null;
+    const dh = enemy.radius * (enemy.isBoss ? 3.0 : 3.3);
+    const dw = mobImg ? dh * (mobImg.naturalWidth / Math.max(1, mobImg.naturalHeight)) : enemy.radius * 2;
+    this.effects.spawnEnemyDeathPop(pt.x, pt.y, {
+      img: mobImg,
+      w: dw,
+      h: dh,
+      color: enemy.isBoss ? '#facc15' : '#ef4444',
+      radius: enemy.radius,
+      isBoss: enemy.isBoss,
+    });
 
     // 페르시안 아라비아 술탄: 처치 시 추가 골드 드랍 (+8G)
     if (killerUnit && killerUnit.defId === 'cat_persian_sultan') {

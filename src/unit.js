@@ -319,8 +319,15 @@ export class Unit {
     const midIdx = Math.floor(angles.length / 2);
 
     const facingRight = Math.cos(aimAngle) > 0.1;
-    const muzzleX = this.isDobermanRocket ? originX + (facingRight ? 20 : -20) : originX;
-    const muzzleY = this.isDobermanRocket ? originY - 4 : originY;
+    const muzzleX = this.isDobermanRocket ? originX + (facingRight ? 20 : -20) : originX + Math.cos(aimAngle) * 14;
+    const muzzleY = this.isDobermanRocket ? originY - 4 : originY + Math.sin(aimAngle) * 14;
+
+    if (effects) {
+      const flashColor = this.isDobermanRocket
+        ? '#fb923c'
+        : (isHighTier ? '#facc15' : (overdrive ? '#22d3ee' : '#fde047'));
+      effects.spawnMuzzleFlash(muzzleX, muzzleY, aimAngle, flashColor, this.isDobermanRocket ? 15 : (isHighTier ? 13 : 10));
+    }
 
     angles.forEach((ang, idx) => {
       const isCenter = idx === midIdx;

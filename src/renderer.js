@@ -73,8 +73,10 @@ export class Renderer {
     this._drawSpawnPoint(ctx, track, elapsedTime);
     this._drawShockwaves(ctx, effects.shockwaves);
     this._drawBeams(ctx, effects.beams);
-    this._drawEnemies(ctx, track, enemies, enemyLimit);
+    this._drawDeathPops(ctx, effects.deathPops);
+    this._drawEnemies(ctx, track, enemies, enemyLimit, elapsedTime);
     this._drawProjectiles(ctx, projectiles);
+    this._drawMuzzleFlashes(ctx, effects.muzzleFlashes);
     this._drawHeroDuo(ctx, heroDuo, elapsedTime);
     this._drawParticles(ctx, effects.particles);
     this._drawFloatingTexts(ctx, effects.floatingTexts);
@@ -644,41 +646,54 @@ export class Renderer {
         // 5단계 전투 상태에 따른 프로시저럴 포즈 (시트 없는 일반 캐릭터에만 적용)
         let sx = 1;
         let sy = 1;
+        let poseOffsetX = 0;
         let poseOffsetY = 0;
         let poseTilt = 0;
         let lungeX = 0;
         let lungeY = 0;
+        const aimCos = Math.cos(fsm.aimAngle);
+        const aimSin = Math.sin(fsm.aimAngle);
+        const facingRight = aimCos > 0.1;
+
         if (!fiveSheet) {
           if (fsm.state === COMBAT_STATE.ALERT) {
-            poseOffsetY = -3;
-            sx = 0.96;
-            sy = 1.06;
+            // 포착! 살짝 점프하며 경계
+            const p = Math.sin(Math.min(1, fsm.timer / 0.10) * Math.PI);
+            poseOffsetY = -4.5 * p - 1.5;
+            sx = 0.94;
+            sy = 1.09;
           } else if (fsm.state === COMBAT_STATE.LOAD) {
-            poseOffsetY = 2.5;
-            sx = 1.08;
-            sy = 0.88;
-            poseTilt = -0.06;
+            // 힘 모으기 (Wind-up): 타겟 반대쪽으로 살짝 젖히며 웅크림
+            const p = Math.min(1, fsm.timer / 0.18);
+            poseOffsetX = -aimCos * size * 0.06 * p;
+            poseOffsetY = 3.0 * p;
+            sx = 1 + 0.11 * p;
+            sy = 1 - 0.12 * p;
+            poseTilt = (facingRight ? -0.10 : 0.10) * p;
           } else if (fsm.state === COMBAT_STATE.AIM) {
-            poseOffsetY = 1.5;
+            // 조준 고정: 타겟 방향으로 몸을 기울이고 미세한 긴장 진동
+            const jitter = Math.sin(elapsedTime * 28 + m) * 0.5;
+            poseOffsetX = aimCos * size * 0.02 + jitter;
+            poseOffsetY = 1.2;
             sx = 1.04;
-            sy = 0.93;
-            poseTilt = 0.05;
+            sy = 0.94;
+            poseTilt = facingRight ? 0.07 : -0.07;
           } else if (fsm.state === COMBAT_STATE.FIRE) {
+            // 타격/발사 순간: 타겟 방향으로 휙 찌르기 + 탄성 복귀
             const k = fsm.recoil;
-            sx = 1 + k * 0.14;
-            sy = 1 - k * 0.08;
-            poseOffsetY = -k * 2;
-            // 공격 돌진: 타겟 방향으로 휙 찌르기
-            lungeX = Math.cos(fsm.aimAngle) * k * size * 0.1;
-            lungeY = Math.sin(fsm.aimAngle) * k * size * 0.1;
-            poseTilt = Math.cos(fsm.aimAngle) * k * 0.09;
+            sx = 1 + k * 0.18;
+            sy = 1 - k * 0.12;
+            poseOffsetY = -k * 2.5;
+            lungeX = aimCos * k * size * 0.16;
+            lungeY = aimSin * k * size * 0.16;
+            poseTilt = (facingRight ? 0.14 : -0.14) * k;
           } else {
-            // 대기: 숨쉬기 (몸이 부드럽게 늘었다 줄었다 + 살짝 들썩)
-            const ph = elapsedTime * 2.3 + slot.id * 0.9 + m * 0.7;
+            // 대기: 숨쉬기 (부드러운 호흡 + 살짝 들썩)
+            const ph = elapsedTime * 2.4 + slot.id * 0.9 + m * 0.7;
             const br = Math.sin(ph);
-            sy = 1 + br * 0.028;
-            sx = 1 - br * 0.018;
-            poseOffsetY = -br * 0.9;
+            sy = 1 + br * 0.032;
+            sx = 1 - br * 0.020;
+            poseOffsetY = -br * 1.1;
           }
         }
 
@@ -692,10 +707,8 @@ export class Renderer {
           popScale = Math.max(0.05, 1 + (c1 + 1) * t1 * t1 * t1 + c1 * t1 * t1);
         }
 
-        const facingRight = Math.cos(fsm.aimAngle) > 0.1;
-
         ctx.save();
-        ctx.translate(mx + lungeX, my + bounceY + poseOffsetY + lungeY);
+        ctx.translate(mx + poseOffsetX + lungeX, my + bounceY + poseOffsetY + lungeY);
         if (popScale !== 1) ctx.scale(popScale, popScale);
 
         // 고등급 오라: 발밑에서 은은하게 맥동하는 후광
@@ -751,6 +764,7 @@ export class Renderer {
           const dh = staticSprite.height * sc;
 
           ctx.rotate(poseTilt);
+          if (facingRight) ctx.scale(-1, 1);
           ctx.scale(sx, sy);
           ctx.drawImage(staticSprite, -dw * 0.5, -dh * 0.5, dw, dh);
 
@@ -1018,7 +1032,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawEnemies(ctx, track, enemies, enemyLimit) {
+  _drawEnemies(ctx, track, enemies, enemyLimit, elapsedTime = 0) {
     const isDanger = enemies.length >= enemyLimit - 5;
 
     ctx.save();
@@ -1043,16 +1057,40 @@ export class Renderer {
       if (mobImg) {
         const h = enemy.radius * (enemy.isBoss ? 3.0 : 3.3);
         const w = h * (mobImg.naturalWidth / mobImg.naturalHeight);
-        const bob = Math.sin((enemy.distance + enemy.id * 13) * 0.09) * 1.5;
+        const stride = (enemy.distance + enemy.id * 17) * 0.14;
+        const isStopped = enemy.isFrozen || enemy.isStunned;
+        const isVacuum = enemy.kind === 'vacuum';
+
+        // 걷기 바운스 + 뒤뚱거림 + 착지 스쿼시
+        let bob = 0;
+        let waddleRot = 0;
+        let walkSx = 1;
+        let walkSy = 1;
+        if (!isStopped) {
+          if (isVacuum) {
+            bob = Math.sin(elapsedTime * 18 + enemy.id) * 0.8;
+            waddleRot = Math.sin(elapsedTime * 7 + enemy.id) * 0.04;
+          } else {
+            const hop = Math.abs(Math.sin(stride));
+            bob = -hop * (enemy.isBoss ? 3.5 : 4.2);
+            waddleRot = Math.sin(stride) * (enemy.isBoss ? 0.06 : 0.10);
+            walkSx = 1 + (1 - hop) * 0.06;
+            walkSy = 1 - (1 - hop) * 0.06;
+          }
+        }
+        const hitJitterX = isFlashing ? (Math.random() - 0.5) * 3.5 : 0;
+
         ctx.save();
-        ctx.translate(pt.x, pt.y + bob);
-        ctx.fillStyle = 'rgba(20, 8, 0, 0.3)';
+        ctx.translate(pt.x + hitJitterX, pt.y + bob);
+        ctx.fillStyle = 'rgba(20, 8, 0, 0.32)';
         ctx.beginPath();
-        ctx.ellipse(0, h * 0.4, w * 0.36, h * 0.1, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, h * 0.4 - bob * 0.5, w * 0.36, h * 0.1, 0, 0, Math.PI * 2);
         ctx.fill();
         if (Math.cos(pt.angle) < -0.1) ctx.scale(-1, 1);
-        if (isFlashing) ctx.scale(1.16, 0.86);
-        if (isFlashing) ctx.filter = 'brightness(1.7)';
+        ctx.rotate(waddleRot);
+        ctx.scale(walkSx, walkSy);
+        if (isFlashing) ctx.scale(1.18, 0.84);
+        if (isFlashing) ctx.filter = 'brightness(1.75)';
         else if (enemy.isSlowed) ctx.filter = 'hue-rotate(160deg) saturate(1.4)';
         ctx.drawImage(mobImg, -w / 2, -h / 2, w, h);
         ctx.restore();
@@ -1205,6 +1243,24 @@ export class Renderer {
         }
       }
 
+      // 투사체 꼬리(Trail) 잔상
+      if (p.trail && p.trail.length > 1 && p.rocketType !== 'dachshund') {
+        const tColor = p.hasExplosive
+          ? '#fb923c'
+          : (p.isOverdriveShot ? (p.isPerfectShot ? '#fde047' : '#22d3ee') : '#fef08a');
+        for (let t = 0; t < p.trail.length; t++) {
+          const pt = p.trail[t];
+          const frac = (t + 1) / (p.trail.length + 1);
+          ctx.save();
+          ctx.globalAlpha = frac * 0.42;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, Math.max(1.5, p.radius * frac * 0.85), 0, Math.PI * 2);
+          ctx.fillStyle = tColor;
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
       if (p.hasExplosive) {
         ctx.save();
         ctx.shadowColor = '#f97316';
@@ -1240,6 +1296,59 @@ export class Renderer {
         ctx.strokeStyle = '#ca8a04';
         ctx.stroke();
       }
+    }
+    ctx.restore();
+  }
+
+  _drawMuzzleFlashes(ctx, flashes) {
+    if (!flashes || flashes.length === 0) return;
+    ctx.save();
+    for (let i = 0; i < flashes.length; i++) {
+      const f = flashes[i];
+      const alpha = Math.max(0, f.life / f.maxLife);
+      const r = f.radius * (0.65 + (1 - alpha) * 0.7);
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.angle);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = f.color;
+      ctx.beginPath();
+      ctx.moveTo(r * 1.4, 0);
+      ctx.lineTo(0, r * 0.42);
+      ctx.lineTo(-r * 0.45, 0);
+      ctx.lineTo(0, -r * 0.42);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  _drawDeathPops(ctx, pops) {
+    if (!pops || pops.length === 0) return;
+    ctx.save();
+    for (let i = 0; i < pops.length; i++) {
+      const d = pops[i];
+      const alpha = Math.max(0, d.life / d.maxLife);
+      const scale = 0.55 + alpha * 0.45;
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.rot);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = alpha;
+      if (d.img) {
+        ctx.drawImage(d.img, -d.w * 0.5, -d.h * 0.5, d.w, d.h);
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, d.radius, 0, Math.PI * 2);
+        ctx.fillStyle = d.color;
+        ctx.fill();
+      }
+      ctx.restore();
     }
     ctx.restore();
   }

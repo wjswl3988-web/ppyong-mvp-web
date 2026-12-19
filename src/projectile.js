@@ -41,6 +41,7 @@ export class Projectile {
     this.rocketType = rocketType;
     this.angle = Math.atan2(vy, vx);
     this.trailTimer = 0;
+    this.trail = [];
     this.alive = true;
 
     this.lastTargetX = x;
@@ -94,6 +95,8 @@ export class Projectile {
 
     if (this.isOverdriveShot && effects) {
       effects.spawnOverdriveSpark(hitX, hitY);
+    } else if (effects) {
+      effects.spawnHitSpark(hitX, hitY, isCrit ? '#fde047' : '#fbbf24');
     }
 
     if (killed && ctx?.onEnemyKilled) {
@@ -129,6 +132,9 @@ export class Projectile {
 
   update(dt, track, enemies, effects, ctx) {
     if (!this.alive) return;
+
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > 5) this.trail.shift();
 
     if (this.isDirectional) {
       const stepX = this.vx * dt;

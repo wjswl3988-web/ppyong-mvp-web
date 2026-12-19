@@ -9,6 +9,8 @@ export class EffectsManager {
     this.shockwaves = [];
     this.beams = [];
     this.floatingTexts = [];
+    this.muzzleFlashes = [];
+    this.deathPops = [];
 
     this.shakeTime = 0;
     this.shakeDuration = 0.16;
@@ -22,6 +24,8 @@ export class EffectsManager {
     this.shockwaves = [];
     this.beams = [];
     this.floatingTexts = [];
+    this.muzzleFlashes = [];
+    this.deathPops = [];
     this.shakeTime = 0;
     this.shakeMagnitude = 0;
     this.hitStopTimer = 0;
@@ -213,6 +217,79 @@ export class EffectsManager {
     }
   }
 
+  /**
+   * 발사 순간 총구/공격 섬광 (Muzzle Flash)
+   */
+  spawnMuzzleFlash(x, y, angle, color = '#fde047', radius = 11) {
+    this.muzzleFlashes.push({
+      x,
+      y,
+      angle,
+      color,
+      radius,
+      life: 0.09,
+      maxLife: 0.09,
+    });
+  }
+
+  /**
+   * 일반 탄환 명중 시 가벼운 타격 스파크
+   */
+  spawnHitSpark(x, y, color = '#fde047') {
+    for (let i = 0; i < 3; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 45 + Math.random() * 65;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: 2.2 + Math.random() * 1.4,
+        color: i === 0 ? '#ffffff' : color,
+        life: 0.14,
+        maxLife: 0.14,
+      });
+    }
+  }
+
+  /**
+   * 적 처치 시 뿅 하고 튕겨나가며 사라지는 사망 연출 + 작은 파편
+   */
+  spawnEnemyDeathPop(x, y, { img = null, w = 24, h = 24, color = '#ef4444', radius = 11, isBoss = false } = {}) {
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    this.deathPops.push({
+      img,
+      x,
+      y,
+      w,
+      h,
+      vx: dir * (28 + Math.random() * 34),
+      vy: -(90 + (isBoss ? 50 : 0)),
+      rot: 0,
+      vrot: dir * (5.5 + Math.random() * 4),
+      color,
+      radius,
+      life: isBoss ? 0.45 : 0.28,
+      maxLife: isBoss ? 0.45 : 0.28,
+    });
+
+    const pCount = isBoss ? 14 : 5;
+    for (let i = 0; i < pCount; i++) {
+      const angle = (Math.PI * 2 * i) / pCount + Math.random() * 0.4;
+      const speed = (isBoss ? 120 : 65) + Math.random() * 80;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 25,
+        size: isBoss ? 4.2 : 2.6,
+        color: i % 2 === 0 ? '#ffffff' : (isBoss ? '#fde047' : color),
+        life: isBoss ? 0.34 : 0.20,
+        maxLife: isBoss ? 0.34 : 0.20,
+      });
+    }
+  }
+
   consumeHitStop(dt) {
     if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
@@ -263,6 +340,25 @@ export class EffectsManager {
     }
     if (this.floatingTexts.length > 0) {
       this.floatingTexts = this.floatingTexts.filter((ft) => ft.life > 0);
+    }
+
+    for (let i = 0; i < this.muzzleFlashes.length; i++) {
+      this.muzzleFlashes[i].life -= dt;
+    }
+    if (this.muzzleFlashes.length > 0) {
+      this.muzzleFlashes = this.muzzleFlashes.filter((m) => m.life > 0);
+    }
+
+    for (let i = 0; i < this.deathPops.length; i++) {
+      const d = this.deathPops[i];
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.vy += 420 * dt;
+      d.rot += d.vrot * dt;
+      d.life -= dt;
+    }
+    if (this.deathPops.length > 0) {
+      this.deathPops = this.deathPops.filter((d) => d.life > 0);
     }
   }
 
